@@ -101,19 +101,24 @@ export default function Navbar({ onDonateClick }) {
                             <Link
                                 to="/portal-donatur"
                                 title="Profil Saya"
-                                className="relative inline-flex w-10 h-10 rounded-full p-0.5 bg-gradient-to-br from-emerald-400 to-emerald-700 shadow-xs hover:shadow-md hover:scale-105 transition-all"
+                                className="inline-flex items-center gap-2.5 pr-3 pl-1 py-1 rounded-full border border-slate-200/80 bg-white hover:bg-slate-50 shadow-xs transition-all"
                             >
-                                {loggedUser.avatarUrl ? (
-                                    <img
-                                        src={loggedUser.avatarUrl}
-                                        alt="Foto profil"
-                                        className="w-full h-full rounded-full object-cover border-2 border-white"
-                                    />
-                                ) : (
-                                    <span className="w-full h-full rounded-full border-2 border-white bg-emerald-50 flex items-center justify-center">
-                                        <UserCircleIcon className="w-6 h-6 text-primary" />
-                                    </span>
-                                )}
+                                <span className="relative inline-flex w-8 h-8 rounded-full p-0.5 bg-gradient-to-br from-emerald-400 to-emerald-700 shrink-0">
+                                    {loggedUser.avatarUrl ? (
+                                        <img
+                                            src={loggedUser.avatarUrl}
+                                            alt="Foto profil"
+                                            className="w-full h-full rounded-full object-cover border-2 border-white"
+                                        />
+                                    ) : (
+                                        <span className="w-full h-full rounded-full border-2 border-white bg-emerald-50 flex items-center justify-center">
+                                            <UserCircleIcon className="w-5 h-5 text-primary" />
+                                        </span>
+                                    )}
+                                </span>
+                                <span className="text-xs font-semibold text-slate-700 max-w-[140px] truncate">
+                                    {loggedUser.name || loggedUser.nama || loggedUser.email || 'Profil Saya'}
+                                </span>
                             </Link>
                         ) : (
                             <Link
@@ -124,13 +129,6 @@ export default function Navbar({ onDonateClick }) {
                                 <span>Daftar</span>
                             </Link>
                         )}
-                        <button
-                            onClick={() => onDonateClick && onDonateClick()}
-                            className="btn-primary py-2 px-4 text-xs sm:text-sm"
-                        >
-                            <HeartIcon className="w-4 h-4 stroke-[2.2]" />
-                            <span>Donasi</span>
-                        </button>
                     </div>
 
                     {/* Mobile Menu Trigger */}

@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import {
     ShieldCheckIcon,
     HeartIcon,
@@ -74,13 +73,6 @@ export default function Hero({ onDonateClick }) {
                                 <HeartIcon className="w-5 h-5 stroke-[2.2]" />
                                 <span>Donasi Sekarang</span>
                             </button>
-
-                            <Link
-                                to="/transparansi"
-                                className="btn-outline px-5 py-3 text-sm bg-white"
-                            >
-                                <span>Cek Laporan Kas</span>
-                            </Link>
                         </div>
 
                         {/* Quick Program Pills */}
