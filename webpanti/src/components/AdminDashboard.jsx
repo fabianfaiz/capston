@@ -2455,7 +2455,7 @@ Balas HANYA JSON murni tanpa markdown:
                 },
                 {
                     id: 'payments',
-                    label: 'Rekening & QRIS',
+                    label: 'Rekening',
                     shortcut: '8',
                     icon: KeyIcon,
                     total: getActiveBankAccounts(paymentSettings).length + 1,
@@ -4162,7 +4162,7 @@ Balas HANYA JSON murni tanpa markdown:
                                             className="btn-primary text-xs py-2 px-3.5"
                                         >
                                             <PlusIcon className="w-4 h-4" />
-                                            <span>Tambah Anak &amp; Analisis AI</span>
+                                            <span>Tambah Anak</span>
                                         </button>
                                     </div>
                                 </div>
@@ -5583,7 +5583,7 @@ Balas HANYA JSON murni tanpa markdown:
                                             Saluran Pembayaran Publik
                                         </span>
                                         <h2 className="text-lg sm:text-xl font-heading font-bold text-slate-900">
-                                            Rekening Resmi &amp; QRIS
+                                            Rekening Bank Resmi
                                         </h2>
                                         <p className="text-xs text-slate-500 mt-0.5">
                                             Pengaturan ini langsung dipakai pada formulir donasi publik. Donasi via QRIS/transfer bank
@@ -5595,61 +5595,8 @@ Balas HANYA JSON murni tanpa markdown:
                                     </button>
                                 </div>
 
-                                {/* QRIS */}
-                                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-                                    <div className="rounded-2xl border border-slate-200 p-4 text-center bg-slate-50/60">
-                                        <img
-                                            src={`${import.meta.env.BASE_URL}${qrisForm.image || 'img/qris_assholihin.jpg'}`}
-                                            alt="QRIS Resmi"
-                                            className="max-w-[200px] mx-auto rounded-lg border border-slate-200 bg-white p-2"
-                                        />
-                                        <p className="text-[11px] text-slate-500 mt-2 break-all">
-                                            Berkas: {qrisForm.image || 'img/qris_assholihin.jpg'}
-                                        </p>
-                                    </div>
-                                    <div className="lg:col-span-2 space-y-4">
-                                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-                                            <input
-                                                type="checkbox"
-                                                checked={qrisForm.enabled !== false}
-                                                onChange={(e) =>
-                                                    setQrisForm({ ...qrisForm, enabled: e.target.checked })
-                                                }
-                                                className="rounded border-slate-300 text-primary focus:ring-primary"
-                                            />
-                                            Aktifkan pembayaran QRIS di halaman publik
-                                        </label>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    NMID QRIS
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={qrisForm.nmid || ''}
-                                                    onChange={(e) => setQrisForm({ ...qrisForm, nmid: e.target.value })}
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
-                                                />
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Nama Merchant
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={qrisForm.merchantName || ''}
-                                                    onChange={(e) =>
-                                                        setQrisForm({ ...qrisForm, merchantName: e.target.value })
-                                                    }
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
                                 {/* Rekening Bank */}
-                                <div className="pt-2 border-t border-slate-100 space-y-3">
+                                <div className="pt-2 space-y-3">
                                     <div className="flex items-center justify-between">
                                         <div>
                                             <h3 className="text-sm font-bold text-slate-900">
