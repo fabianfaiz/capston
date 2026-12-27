@@ -2162,9 +2162,8 @@ Balas HANYA JSON murni tanpa markdown:
                 title: programForm.title,
                 category: programForm.category,
                 description: programForm.description,
-                target: targetNominal,
-                // Nominal terkumpul & jumlah donatur TIDAK lagi diinput manual:
-                // dihitung otomatis dari donasi terverifikasi (lihat applyProgramProgress).
+                // Nominal target, terkumpul & donatur dikunci saat edit untuk mencegah manipulasi
+                target: Number(before?.target) || targetNominal,
                 baseCollected: before?.baseCollected !== undefined ? Number(before.baseCollected) || 0 : Number(before?.collected) || 0,
                 baseDonors: before?.baseDonors !== undefined ? Number(before.baseDonors) || 0 : Number(before?.donors) || 0
             };
@@ -5357,10 +5356,13 @@ Balas HANYA JSON murni tanpa markdown:
                                                     required
                                                     min="100000"
                                                     value={programForm.target}
+                                                    disabled={Boolean(editingProgramId)}
                                                     onChange={(e) =>
                                                         setProgramForm({ ...programForm, target: e.target.value })
                                                     }
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs text-slate-900 font-mono"
+                                                    className={`w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-slate-900 font-mono ${
+                                                        editingProgramId ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white'
+                                                    }`}
                                                 />
                                             </div>
                                             <div className="sm:col-span-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-[11px] text-emerald-900 leading-relaxed">
@@ -5484,7 +5486,15 @@ Balas HANYA JSON murni tanpa markdown:
                                                                     </div>
                                                                 </div>
 
-                                                                <div className="flex items-center justify-end pt-2">
+                                                                <div className="flex items-center justify-between pt-2 gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleEditProgram(item)}
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200 text-xs font-semibold transition-all"
+                                                                    >
+                                                                        <PencilSquareIcon className="w-4 h-4" />
+                                                                        <span>Edit Keterangan</span>
+                                                                    </button>
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => handleMarkProgramDone(item.id)}
