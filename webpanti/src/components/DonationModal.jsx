@@ -651,7 +651,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                         {/* Nominal Selection */}
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-600 mb-2">
-                                                Pilih Nominal Donasi
+                                                Pilih Nominal Donasi <span className="text-rose-500">*</span>
                                             </label>
                                             <div className="grid grid-cols-3 gap-2 mb-3">
                                                 {PREDEFINED_AMOUNTS.map((item) => (
@@ -727,45 +727,65 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                             </div>
 
                                             {!isAnonymous && (
-                                                <input
-                                                    type="text"
-                                                    name="nama"
-                                                    required={!isAnonymous}
-                                                    value={formData.nama}
-                                                    onChange={handleChange}
-                                                    placeholder="Nama Lengkap Anda"
-                                                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                />
+                                                <div>
+                                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                                        Nama Lengkap <span className="text-rose-500">*</span>
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        name="nama"
+                                                        required={!isAnonymous}
+                                                        value={formData.nama}
+                                                        onChange={handleChange}
+                                                        placeholder="Nama Lengkap Anda"
+                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                    />
+                                                </div>
                                             )}
 
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                <input
-                                                    type="tel"
-                                                    name="no_wa"
-                                                    required
-                                                    value={formData.no_wa}
-                                                    onChange={handleChange}
-                                                    placeholder="No. WhatsApp (Untuk E-Kwitansi)"
-                                                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                />
-                                                <input
-                                                    type="email"
-                                                    name="email"
-                                                    value={formData.email}
-                                                    onChange={handleChange}
-                                                    placeholder="Email (Opsional)"
-                                                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                />
+                                                <div>
+                                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                                        No. WhatsApp <span className="text-rose-500">*</span>
+                                                    </label>
+                                                    <input
+                                                        type="tel"
+                                                        name="no_wa"
+                                                        required
+                                                        value={formData.no_wa}
+                                                        onChange={handleChange}
+                                                        placeholder="Untuk E-Kwitansi"
+                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                                        Email
+                                                    </label>
+                                                    <input
+                                                        type="email"
+                                                        name="email"
+                                                        value={formData.email}
+                                                        onChange={handleChange}
+                                                        placeholder="contoh@email.com"
+                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                    />
+                                                </div>
                                             </div>
 
-                                            <textarea
-                                                name="pesan"
-                                                rows="2"
-                                                value={formData.pesan}
-                                                onChange={handleChange}
-                                                placeholder="Tuliskan doa atau niat kebaikan untuk diaminkan bersama santri..."
-                                                className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                            />
+                                            <div>
+                                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                                    Doa atau Niat Kebaikan
+                                                </label>
+                                                <textarea
+                                                    name="pesan"
+                                                    rows="2"
+                                                    value={formData.pesan}
+                                                    onChange={handleChange}
+                                                    placeholder="Tuliskan doa atau niat kebaikan untuk diaminkan bersama santri..."
+                                                    className="w-full px-3.5 py-2 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                />
+                                            </div>
                                         </div>
 
                                         {errorMessage && (

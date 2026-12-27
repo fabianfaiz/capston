@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+﻿import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     ArrowLeftIcon,
@@ -417,7 +417,7 @@ function AdoptionForm() {
                                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                Preferensi Rentang Usia Anak *
+                                                Preferensi Rentang Usia Anak <span className="text-rose-500">*</span>
                                             </label>
                                             <select
                                                 value={form.prefUsiaAnak}
@@ -432,7 +432,7 @@ function AdoptionForm() {
                                         </div>
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                Preferensi Jenis Kelamin *
+                                                Preferensi Jenis Kelamin <span className="text-rose-500">*</span>
                                             </label>
                                             <select
                                                 value={form.prefJkAnak}
@@ -446,7 +446,7 @@ function AdoptionForm() {
                                         </div>
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                Preferensi Status Anak *
+                                                Preferensi Status Anak <span className="text-rose-500">*</span>
                                             </label>
                                             <select
                                                 value={form.prefStatusAnak}
@@ -480,7 +480,7 @@ function AdoptionForm() {
                                 <div className="space-y-4">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Perwakilan Orang Tua *</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Perwakilan Orang Tua <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="text"
                                                 required
@@ -491,7 +491,7 @@ function AdoptionForm() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">NIK *</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">NIK <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="text"
                                                 inputMode="numeric"
@@ -504,7 +504,7 @@ function AdoptionForm() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Usia Perwakilan *</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Usia Perwakilan <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="number"
                                                 min="21"
@@ -516,7 +516,7 @@ function AdoptionForm() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Aktif *</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Aktif <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="tel"
                                                 inputMode="numeric"
@@ -565,7 +565,7 @@ function AdoptionForm() {
                                             </select>
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Status Hunian / Tempat Tinggal *</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Status Hunian / Tempat Tinggal <span className="text-rose-500">*</span></label>
                                             <select
                                                 value={form.tempatTinggal}
                                                 onChange={(e) => setForm({ ...form, tempatTinggal: e.target.value })}
@@ -681,7 +681,7 @@ function AdoptionForm() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Alamat Domisili Lengkap *</label>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Alamat Domisili Lengkap <span className="text-rose-500">*</span></label>
                                         <input
                                             type="text"
                                             required
@@ -693,7 +693,7 @@ function AdoptionForm() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Alasan Mengajukan Adopsi *</label>
+                                        <label className="block text-xs font-semibold text-slate-700 mb-1">Alasan Mengajukan Adopsi <span className="text-rose-500">*</span></label>
                                         <textarea
                                             rows="2"
                                             required
