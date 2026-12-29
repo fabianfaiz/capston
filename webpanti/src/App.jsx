@@ -33,17 +33,17 @@ function App() {
         if (isLocal) return;
 
         let apiAvailable = false;
-        // Sinkronisasi otomatis dengan /api.php (MySQL cPanel) jika tersedia
+        // Sinkronisasi otomatis dengan /api/kv (Vercel Serverless + TiDB Cloud MySQL)
         const pullFromServer = async () => {
             try {
-                const health = await fetch('/api.php?action=health');
+                const health = await fetch('/api/kv?action=health');
                 if (!health.ok) return;
                 const hJson = await health.json();
                 if (!hJson?.ok) return;
                 apiAvailable = true;
 
                 for (const key of SYNC_KEYS) {
-                    const res = await fetch(`/api.php?action=kv&key=${encodeURIComponent(key)}`);
+                    const res = await fetch(`/api/kv?action=kv&key=${encodeURIComponent(key)}`);
                     if (!res.ok) continue;
                     const json = await res.json();
                     if (json?.ok && json.data !== null && json.data !== undefined) {
@@ -91,7 +91,7 @@ function App() {
                 for (const key of SYNC_KEYS) {
                     const val = localStorage.getItem(key);
                     if (val === null) continue;
-                    await fetch(`/api.php?action=kv&key=${encodeURIComponent(key)}`, {
+                    await fetch(`/api/kv?action=kv&key=${encodeURIComponent(key)}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: val

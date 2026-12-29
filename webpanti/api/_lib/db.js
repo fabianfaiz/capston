@@ -1,12 +1,16 @@
 import mysql from 'mysql2/promise';
 
 // Database connection configuration
+const dbPort = parseInt(process.env.DB_PORT || '3306', 10);
+const useSsl = process.env.DB_SSL === 'true' || dbPort === 4000;
+
 const dbConfig = {
     host: process.env.DB_HOST,
-    port: parseInt(process.env.DB_PORT || '3306'),
-    database: process.env.DB_DATABASE,
-    user: process.env.DB_USERNAME,
+    port: dbPort,
+    database: process.env.DB_DATABASE || process.env.DB_NAME,
+    user: process.env.DB_USERNAME || process.env.DB_USER,
     password: process.env.DB_PASSWORD,
+    ...(useSsl ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } } : {}),
     waitForConnections: true,
     connectionLimit: 10,
     queueLimit: 0,
