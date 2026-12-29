@@ -69,6 +69,10 @@ export default async function handler(req, res) {
         return res.status(404).json({ ok: false, error: 'Unknown action' });
     } catch (err) {
         console.error('API kv error:', err);
-        return res.status(500).json({ ok: false, error: 'Database error' });
+        return res.status(500).json({
+            ok: false,
+            error: err?.code || 'Database error',
+            message: err?.message || String(err)
+        });
     }
 }
