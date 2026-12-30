@@ -99,7 +99,15 @@ export default function DonorPortal() {
         alwaysAnonymous: false
     });
 
-    const [activeTab, setActiveTab] = useState('profile');
+    const [activeTab, setActiveTab] = useState(() => {
+        try {
+            const params = new URLSearchParams(window.location.search);
+            const t = params.get('tab');
+            return t === 'history' || t === 'settings' || t === 'profile' ? t : 'profile';
+        } catch {
+            return 'profile';
+        }
+    });
     const [isDonateOpen, setIsDonateOpen] = useState(false);
     const [savedMessage, setSavedMessage] = useState('');
     const [nowMs, setNowMs] = useState(Date.now());

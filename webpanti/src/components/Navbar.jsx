@@ -45,7 +45,8 @@ export default function Navbar({ onDonateClick }) {
         { name: 'Beranda', to: '/' },
         { name: 'Program', to: '/program' },
         { name: 'Transparansi', to: '/transparansi' },
-        { name: 'Galeri', to: '/galeri' }
+        { name: 'Galeri', to: '/galeri' },
+        ...(loggedUser ? [{ name: 'Riwayat', to: '/portal-donatur?tab=history' }] : [])
     ];
 
     return (
@@ -79,7 +80,10 @@ export default function Navbar({ onDonateClick }) {
                     {/* 4 Core Links Only */}
                     <div className="hidden md:flex items-center gap-7">
                         {navLinks.map((link) => {
-                            const active = location.pathname === link.to;
+                            const active =
+                                link.to.includes('?')
+                                    ? `${location.pathname}${location.search}` === link.to
+                                    : location.pathname === link.to;
                             return (
                                 <Link
                                     key={link.name}
@@ -146,7 +150,10 @@ export default function Navbar({ onDonateClick }) {
                     <div className="md:hidden bg-white border-b border-slate-200 px-4 pt-2 pb-5 space-y-3">
                         <div className="flex flex-col space-y-1">
                             {navLinks.map((link) => {
-                                const active = location.pathname === link.to;
+                                const active =
+                                    link.to.includes('?')
+                                        ? `${location.pathname}${location.search}` === link.to
+                                        : location.pathname === link.to;
                                 return (
                                     <Link
                                         key={link.name}
