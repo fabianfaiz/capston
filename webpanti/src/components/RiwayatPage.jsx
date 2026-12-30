@@ -89,6 +89,22 @@ export default function RiwayatPage() {
         setHistoryList(readDonationHistory());
     };
 
+    const filteredHistory = authUser
+        ? historyList.filter((item) => {
+              if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
+                  return true;
+              }
+              if (item.userId) return false;
+              const uEmail = String(authUser.email || '').trim().toLowerCase();
+              const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
+              const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
+              const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
+              if (uEmail && iEmail && uEmail === iEmail) return true;
+              if (uWa && iWa && uWa === iWa) return true;
+              return false;
+          })
+        : [];
+
     return (
         <PageLayout>
             <section className="py-10 lg:py-14 bg-surface min-h-[70vh]">
@@ -119,9 +135,9 @@ export default function RiwayatPage() {
                                 </p>
                             </div>
 
-                            {historyList.length === 0 ? (
+                            {filteredHistory.length === 0 ? (
                                 <div className="p-8 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-sm text-slate-500">
-                                    Belum ada riwayat donasi.
+                                    Belum ada riwayat donasi pada akun ini.
                                 </div>
                             ) : (
                                 <div className="overflow-x-auto">
@@ -138,7 +154,7 @@ export default function RiwayatPage() {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                                            {historyList.map((item) => {
+                                            {filteredHistory.map((item) => {
                                                 const st = (item.status || '').toLowerCase();
                                                 const isPaid = st.includes('berhasil') || st.includes('settlement');
                                                 const isManual = isManualDonation(item);
@@ -151,7 +167,23 @@ export default function RiwayatPage() {
                                                     st.includes('kedaluwarsa') ||
                                                     isTimedOut;
 
-                                                return (
+                                                const filteredHistory = authUser
+        ? historyList.filter((item) => {
+              if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
+                  return true;
+              }
+              if (item.userId) return false;
+              const uEmail = String(authUser.email || '').trim().toLowerCase();
+              const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
+              const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
+              const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
+              if (uEmail && iEmail && uEmail === iEmail) return true;
+              if (uWa && iWa && uWa === iWa) return true;
+              return false;
+          })
+        : [];
+
+    return (
                                                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                                                         <td className="py-3.5 pr-4 font-mono font-semibold text-slate-800">
                                                             {item.id}

@@ -14,7 +14,7 @@ import AdoptionApplicationPage from './components/AdoptionApplicationPage';
 import AuthPage from './components/AuthPage';
 
 const SYNC_KEYS = [
-    'assholihin_admin_anak_v2',
+    'assholihin_admin_anak_v3',
     'assholihin_admin_kas',
     'assholihin_donor_history',
     'assholihin_deleted_donations',

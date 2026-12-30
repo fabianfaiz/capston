@@ -363,6 +363,14 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                     upsertDonation(
                         {
                             id: gatewayOrderId,
+                            userId: (() => {
+                                try {
+                                    const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+                                    return u?.id ?? '';
+                                } catch {
+                                    return '';
+                                }
+                            })(),
                             donorName,
                             email: donorEmail,
                             no_wa: formData.no_wa || '',
