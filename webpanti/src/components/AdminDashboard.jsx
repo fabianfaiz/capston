@@ -3425,17 +3425,18 @@ Balas HANYA JSON murni tanpa markdown:
                                                     Nominal Donasi (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="10000"
+                                                    type="text"
+                                                    inputMode="numeric"
                                                     required
-                                                    value={manualDonationForm.amount}
-                                                    onChange={(e) =>
+                                                    value={manualDonationForm.amount ? new Intl.NumberFormat('id-ID').format(Number(String(manualDonationForm.amount).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => {
+                                                        const raw = e.target.value.replace(/\D/g, '');
                                                         setManualDonationForm({
                                                             ...manualDonationForm,
-                                                            amount: e.target.value
-                                                        })
-                                                    }
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold"
+                                                            amount: raw ? Number(raw) : ''
+                                                        });
+                                                    }}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold tabular-nums"
                                                 />
                                             </div>
                                             <div>
@@ -3651,12 +3652,15 @@ Balas HANYA JSON murni tanpa markdown:
                                                     Nominal (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="1000"
+                                                    type="text"
+                                                    inputMode="numeric"
                                                     required
-                                                    value={kasForm.nominal}
-                                                    onChange={(e) => setKasForm({ ...kasForm, nominal: e.target.value })}
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold"
+                                                    value={kasForm.nominal ? new Intl.NumberFormat('id-ID').format(Number(String(kasForm.nominal).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => {
+                                                        const raw = e.target.value.replace(/\D/g, '');
+                                                        setKasForm({ ...kasForm, nominal: raw ? Number(raw) : '' });
+                                                    }}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold tabular-nums"
                                                 />
                                             </div>
                                             <div>

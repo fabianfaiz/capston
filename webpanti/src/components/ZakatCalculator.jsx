@@ -147,10 +147,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                 Penghasilan / Gaji Bulanan (Rp)
                                             </label>
                                             <input
-                                                type="number"
-                                                min="0"
-                                                value={monthlyIncome}
-                                                onChange={(e) => setMonthlyIncome(e.target.value)}
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={monthlyIncome ? new Intl.NumberFormat('id-ID').format(Number(String(monthlyIncome).replace(/\D/g, '')) || 0) : ''}
+                                                onChange={(e) => setMonthlyIncome(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                 className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                             />
                                         </div>
@@ -160,10 +160,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                     Pendapatan Lain / Bonus Bulanan (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="0"
-                                                    value={monthlyBonus}
-                                                    onChange={(e) => setMonthlyBonus(e.target.value)}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    value={monthlyBonus ? new Intl.NumberFormat('id-ID').format(Number(String(monthlyBonus).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => setMonthlyBonus(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                     className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                                 />
                                             </div>
@@ -172,10 +172,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                     Cicilan / Kebutuhan Pokok Mendesak (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="0"
-                                                    value={monthlyNeeds}
-                                                    onChange={(e) => setMonthlyNeeds(e.target.value)}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    value={monthlyNeeds ? new Intl.NumberFormat('id-ID').format(Number(String(monthlyNeeds).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => setMonthlyNeeds(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                     className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                                 />
                                             </div>
@@ -188,10 +188,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                 Total Saldo Tabungan / Deposito / Kas (Rp)
                                             </label>
                                             <input
-                                                type="number"
-                                                min="0"
-                                                value={savingsAsset}
-                                                onChange={(e) => setSavingsAsset(e.target.value)}
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={savingsAsset ? new Intl.NumberFormat('id-ID').format(Number(String(savingsAsset).replace(/\D/g, '')) || 0) : ''}
+                                                onChange={(e) => setSavingsAsset(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                 className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                             />
                                         </div>
@@ -201,10 +201,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                     Nilai Emas, Perak, atau Aset Niaga (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="0"
-                                                    value={goldAsset}
-                                                    onChange={(e) => setGoldAsset(e.target.value)}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    value={goldAsset ? new Intl.NumberFormat('id-ID').format(Number(String(goldAsset).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => setGoldAsset(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                     className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                                 />
                                             </div>
@@ -213,10 +213,10 @@ export default function ZakatCalculator({ onPayZakat }) {
                                                     Hutang Jatuh Tempo Tahun Ini (Rp)
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="0"
-                                                    value={shortTermDebt}
-                                                    onChange={(e) => setShortTermDebt(e.target.value)}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    value={shortTermDebt ? new Intl.NumberFormat('id-ID').format(Number(String(shortTermDebt).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => setShortTermDebt(e.target.value.replace(/\D/g, '') ? Number(e.target.value.replace(/\D/g, '')) : '')}
                                                     className="w-full px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                                 />
                                             </div>
