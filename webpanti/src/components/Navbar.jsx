@@ -46,7 +46,7 @@ export default function Navbar({ onDonateClick }) {
         { name: 'Program', to: '/program' },
         { name: 'Transparansi', to: '/transparansi' },
         { name: 'Galeri', to: '/galeri' },
-        ...(loggedUser ? [{ name: 'Riwayat', to: '/portal-donatur?tab=history' }] : [])
+        ...(loggedUser ? [{ name: 'Riwayat', to: '/riwayat' }] : [])
     ];
 
     return (

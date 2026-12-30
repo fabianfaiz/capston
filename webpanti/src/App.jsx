@@ -4,6 +4,7 @@ import LandingPage from './components/LandingPage';
 import ProgramPage from './components/ProgramPage';
 import TransparansiPage from './components/TransparansiPage';
 import GaleriPage from './components/GaleriPage';
+import RiwayatPage from './components/RiwayatPage';
 import DonorPortal from './components/DonorPortal';
 import TransactionSuccess from './components/TransactionSuccess';
 import PendingPage from './components/PendingPage';
@@ -114,6 +115,7 @@ function App() {
                 <Route path="/program" element={<ProgramPage />} />
                 <Route path="/transparansi" element={<TransparansiPage />} />
                 <Route path="/galeri" element={<GaleriPage />} />
+                <Route path="/riwayat" element={<RiwayatPage />} />
                 <Route path="/kebijakan" element={<LegalPolicyPage />} />
                 <Route path="/pengajuan-adopsi" element={<AdoptionApplicationPage />} />
                 <Route path="/portal-donatur" element={<DonorPortal />} />

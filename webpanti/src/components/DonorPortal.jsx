@@ -103,7 +103,7 @@ export default function DonorPortal() {
         try {
             const params = new URLSearchParams(window.location.search);
             const t = params.get('tab');
-            return t === 'history' || t === 'settings' || t === 'profile' ? t : 'profile';
+            return t === 'settings' || t === 'profile' ? t : 'profile';
         } catch {
             return 'profile';
         }
@@ -622,8 +622,7 @@ export default function DonorPortal() {
     // Rekening tersimpan sudah dihapus sesuai permintaan; menyisakan 3 menu inti
     const navTabs = [
         { id: 'profile', label: 'Data Profil & Foto', icon: UserCircleIcon },
-        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon },
-        { id: 'history', label: 'Riwayat & E-Kwitansi', icon: ClockIcon }
+        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon }
     ];
 
     if (!authUser) {
@@ -1002,13 +1001,6 @@ export default function DonorPortal() {
                                     <div className="flex flex-wrap items-center gap-3">
                                         <button
                                             type="button"
-                                            onClick={() => setIsDonateOpen(true)}
-                                            className="btn-primary"
-                                        >
-                                            + Salurkan Donasi Baru
-                                        </button>
-                                        <button
-                                            type="button"
                                             onClick={handleLogout}
                                             className="btn-outline text-red-600 border-red-200 hover:bg-red-50 hover:border-red-300"
                                         >
@@ -1111,22 +1103,7 @@ export default function DonorPortal() {
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                                                 <div>
                                                     <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                                                        Nama Lengkap (Sesuai KTP)
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        required
-                                                        value={authUser.fullName}
-                                                        onChange={(e) =>
-                                                            setAuthUser({ ...authUser, fullName: e.target.value })
-                                                        }
-                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                    />
-                                                </div>
-
-                                                <div>
-                                                    <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                                                        Nama Alias di Papan Transparansi Publik
+                                                        Nama
                                                     </label>
                                                     <input
                                                         type="text"

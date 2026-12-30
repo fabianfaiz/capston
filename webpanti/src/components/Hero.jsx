@@ -74,32 +74,6 @@ export default function Hero({ onDonateClick }) {
                                 <span>Donasi Sekarang</span>
                             </button>
                         </div>
-
-                        {/* Quick Program Pills */}
-                        <div className="pt-2">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-2">
-                                Pilih Cepat Akad Donasi:
-                            </span>
-                            <div className="flex flex-wrap gap-2">
-                                {QUICK_PILLS.map((item) => {
-                                    const Icon = item.icon;
-                                    return (
-                                        <button
-                                            key={item.id}
-                                            type="button"
-                                            onClick={() =>
-                                                onDonateClick &&
-                                                onDonateClick({ program: item.program, amount: item.amount })
-                                            }
-                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-primary hover:text-primary text-xs font-semibold text-slate-700 transition-all shadow-2xs"
-                                        >
-                                            <Icon className="w-4 h-4 text-primary" />
-                                            <span>{item.title}</span>
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        </div>
                     </div>
 
                     {/* Right: Clean Visual Card */}

@@ -67,7 +67,9 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     });
 
     const refreshSettings = () => {
-        const programs = readPrograms();
+        const programs = readPrograms().filter(
+            (p) => p.status !== 'SELESAI' && (p.collected || 0) < (p.target || 1)
+        );
         const settings = readPaymentSettings();
         const banks = getActiveBankAccounts(settings);
         setActivePrograms(programs);
@@ -97,6 +99,20 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         setErrorMessage('');
         setPaymentMethod('gateway');
         refreshSettings();
+        try {
+            const raw = localStorage.getItem('assholihin_auth_session');
+            const user = raw ? JSON.parse(raw) : null;
+            if (user) {
+                setFormData((prev) => ({
+                    ...prev,
+                    nama: user.displayName || user.fullName || user.name || prev.nama,
+                    no_wa: user.phone || user.no_wa || user.whatsapp || prev.no_wa,
+                    email: user.email || prev.email
+                }));
+            }
+        } catch {
+            // ignore
+        }
     }, [isOpen]);
 
     useEffect(() => {
@@ -674,12 +690,15 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                     Rp
                                                 </span>
                                                 <input
-                                                    type="number"
+                                                    type="text"
+                                                    inputMode="numeric"
                                                     name="nominal"
-                                                    min="10000"
                                                     required
-                                                    value={formData.nominal}
-                                                    onChange={handleChange}
+                                                    value={formData.nominal ? new Intl.NumberFormat('id-ID').format(Number(String(formData.nominal).replace(/\D/g, '')) || 0) : ''}
+                                                    onChange={(e) => {
+                                                        const raw = e.target.value.replace(/\D/g, '');
+                                                        setFormData({ ...formData, nominal: raw ? Number(raw) : '' });
+                                                    }}
                                                     placeholder="Masukkan nominal lainnya"
                                                     className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-primary tabular-nums"
                                                 />
