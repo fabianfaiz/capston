@@ -1422,12 +1422,28 @@ export default function DonorPortal() {
                                                                             </div>
                                                                         ) : (
                                                                             <div className="flex items-center justify-end gap-2">
-                                                                                <a
-                                                                                    href={`/pending?order_id=${item.id}`}
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        if (item.token && window.snap) {
+                                                                                            window.snap.pay(item.token, {
+                                                                                                onSuccess: () => {
+                                                                                                    window.location.href = `/success?order_id=${item.id}`;
+                                                                                                },
+                                                                                                onPending: () => {
+                                                                                                    window.location.href = `/pending?order_id=${item.id}`;
+                                                                                                }
+                                                                                            });
+                                                                                        } else if (item.payment_url) {
+                                                                                            window.open(item.payment_url, '_blank', 'noopener,noreferrer');
+                                                                                        } else {
+                                                                                            window.location.href = `/pending?order_id=${item.id}`;
+                                                                                        }
+                                                                                    }}
                                                                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-primary text-white text-[11px] font-semibold hover:bg-primary-hover transition-colors"
                                                                                 >
-                                                                                    <span>Bayar</span>
-                                                                                </a>
+                                                                                    <span>Lanjutkan Pembayaran</span>
+                                                                                </button>
                                                                                 <button
                                                                                     type="button"
                                                                                     onClick={() => handleManualCancelOrder(item.id)}
