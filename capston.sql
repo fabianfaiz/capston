@@ -1,4 +1,4 @@
--- ============================================================================
+﻿-- ============================================================================
 -- DATABASE LENGKAP: PANTI ASUHAN AS-SHOLIHIN (YAYASAN ASSHOLIHIN CANDIMULYO)
 -- Kompatibel untuk:
 -- 1. Web Donasi Publik (React / Vercel / cPanel + Serverless API)
@@ -25,11 +25,6 @@ CREATE TABLE `users` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `users_email_unique` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Password default: "password" (Bcrypt hash standar Laravel)
-INSERT INTO `users` (`id`, `name`, `email`, `password`, `role`) VALUES
-(1, 'Administrator As-Sholihin', 'admin@panti.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'ADMIN'),
-(2, 'Bendahara Kas Yayasan', 'petugas@panti.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'PETUGAS');
 
 -- ----------------------------------------------------------------------------
 -- 2. TABEL SESSIONS & PASSWORD RESET (Kebutuhan Auth Laravel)
@@ -88,13 +83,6 @@ CREATE TABLE `anak` (
   UNIQUE KEY `anak_nik_unique` (`nik`),
   UNIQUE KEY `anak_nisn_unique` (`nisn`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `anak` (`id_anak`, `nomor_induk`, `nama`, `tempat_lahir`, `tanggal_lahir`, `jenis_kelamin`, `status_anak`, `tanggal_masuk`) VALUES
-(1, 'AS-2024-001', 'Ahmad Fauzan', 'Jombang', '2015-04-12', 'L', 'YATIM', '2024-01-10'),
-(2, 'AS-2024-002', 'Siti Nurhaliza', 'Jombang', '2014-08-21', 'P', 'YATIM_PIATU', '2024-01-15'),
-(3, 'AS-2024-003', 'Muhammad Rizky Pratama', 'Mojokerto', '2012-11-05', 'L', 'YATIM', '2024-02-01'),
-(4, 'AS-2024-004', 'Aisyah Putri Rahmawati', 'Jombang', '2016-02-19', 'P', 'PIATU', '2024-03-12'),
-(5, 'AS-2024-005', 'Abdullah Azzam', 'Nganjuk', '2013-07-30', 'L', 'YATIM_PIATU', '2024-06-20');
 
 -- ----------------------------------------------------------------------------
 -- 4. TABEL RIWAYAT PENDIDIKAN, KESEHATAN, DOKUMEN & MONITORING GIZI ANAK
@@ -179,10 +167,6 @@ CREATE TABLE `pengurus` (
   UNIQUE KEY `pengurus_nik_unique` (`nik`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `pengurus` (`id_pengurus`, `nik`, `nama`, `jenis_kelamin`, `tempat_lahir`, `tanggal_lahir`, `mulai_bekerja`, `jabatan`, `status_kepegawaian`, `pendidikan_terakhir`) VALUES
-(1, '3517091201800001', 'KH. Ahmad Sholihin', 'L', 'Jombang', '1980-01-12', '2015-01-01', 'Ketua Yayasan / Pengasuh', 'Tetap', 'S1 Pendidikan Agama Islam'),
-(2, '3517094506850002', 'Hj. Siti Aminah, S.Pd', 'P', 'Jombang', '1985-06-05', '2016-03-01', 'Bendahara & Kepala Asrama Putri', 'Tetap', 'S1 Pendidikan');
-
 -- ----------------------------------------------------------------------------
 -- 6. TABEL KAS & KATEGORI TRANSAKSI (PSAK 109)
 -- ----------------------------------------------------------------------------
@@ -196,23 +180,12 @@ CREATE TABLE `kas` (
   PRIMARY KEY (`id_kas`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `kas` (`id_kas`, `nama_kas`, `saldo`) VALUES
-(1, 'Kas Utama Panti Asuhan As-Sholihin', 0.00);
-
 DROP TABLE IF EXISTS `kategori_transaksi`;
 CREATE TABLE `kategori_transaksi` (
   `id_kategori` bigint UNSIGNED NOT NULL AUTO_INCREMENT,
   `nama_kategori` varchar(50) NOT NULL,
   PRIMARY KEY (`id_kategori`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `kategori_transaksi` (`id_kategori`, `nama_kategori`) VALUES
-(1, 'DONASI'),
-(2, 'OPERASIONAL'),
-(3, 'PENDIDIKAN'),
-(4, 'KESEHATAN'),
-(5, 'PANGAN_GIZI'),
-(6, 'ZAKAT_INFAQ');
 
 -- ----------------------------------------------------------------------------
 -- 7. TABEL DONATUR & AKUN PORTAL DONATUR PUBLIK
@@ -236,12 +209,6 @@ CREATE TABLE `donatur` (
   KEY `fk_donatur_user` (`user_id`),
   CONSTRAINT `fk_donatur_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `donatur` (`id_donatur`, `nama`, `nama_alias`, `email`, `no_hp`, `alamat`, `deskripsi`, `selalu_anonim`) VALUES
-(1, 'Hamba Allah', 'Hamba Allah', 'donatur1@gmail.com', '081234567801', 'Jombang', 'Semoga menjadi amal jariyah dan keberkahan bagi santri yatim.', 1),
-(2, 'Hj. Rahmawati Sekeluarga', 'Hj. Rahmawati', 'rahmawati@gmail.com', '081234567802', 'Surabaya', 'Titip sedekah subuh dan biaya sekolah adik-adik asrama.', 0),
-(3, 'Bapak Hendra Wijaya', 'Bapak Hendra Wijaya', 'hendra@gmail.com', '081234567803', 'Mojokerto', 'Zakat penghasilan bulan ini, mohon doa kesembuhan orang tua kami.', 0),
-(4, 'Keluarga Besar Alm. H. Sulaiman', 'Keluarga Alm. H. Sulaiman', 'sulaiman.fam@gmail.com', '081234567804', 'Jombang', 'Wakaf fasilitas kamar asrama dan Al-Quran.', 0);
 
 -- ----------------------------------------------------------------------------
 -- 8. TABEL REKENING TERSIMPAN DONATUR (Untuk Portal Akun Donatur)
@@ -347,14 +314,6 @@ CREATE TABLE `foto_kegiatan` (
   CONSTRAINT `fk_foto_anak` FOREIGN KEY (`id_anak`) REFERENCES `anak` (`id_anak`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `foto_kegiatan` (`id_foto`, `kategori`, `judul`, `deskripsi`, `path_foto`, `tanggal_kegiatan`) VALUES
-(1, 'Pendidikan & Tahfidz', 'Halaqah Tahfidz Al-Qur’an & Setoran Hafalan Sore Santri Asuh', 'Pembinaan rutin hafalan Al-Qur’an juz 30 serta murajaah bersama ustadz pembina di musholla asrama Panti Asuhan As-Sholihin Candimulyo.', 'https://images.unsplash.com/photo-1584286595398-a59f21d313f5?auto=format&fit=crop&w=900&q=80', '2026-10-10'),
-(2, 'Beasiswa Sekolah', 'Penyaluran Beasiswa Pendidikan, Tas & Perlengkapan Sekolah Baru', 'Pembagian seragam, sepatu, tas, dan buku tulis dari dana amanah donatur untuk menunjang semangat belajar anak-anak asuh tingkat SD, SMP, dan SMA.', 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=900&q=80', '2026-10-05'),
-(3, 'Pangan & Gizi Asrama', 'Pemenuhan Gizi Harian & Makan Bersama Santri Mukim', 'Penyediaan menu makanan sehat bergizi seimbang tiga kali sehari serta pembagian susu dan vitamin bagi seluruh santri mukim.', 'https://images.unsplash.com/photo-1542810634-71277d95dcbb?auto=format&fit=crop&w=900&q=80', '2026-09-25'),
-(4, 'Keagamaan & Doa Bersama', 'Istighosah & Majelis Doa Bersama untuk Keberkahan Para Donatur', 'Kegiatan rutin malam Jumat pembacaan Yasin, Tahlil, dan doa khusus bagi keselamatan, kesehatan, serta kelapangan rezeki seluruh donatur Yayasan Assholihin.', 'https://images.unsplash.com/photo-1609599006353-e629aaabfeae?auto=format&fit=crop&w=900&q=80', '2026-09-18'),
-(5, 'Sosial Kemanusiaan', 'Santunan Sembako & Uang Saku Yatim Non-Mukim Sekitar Candimulyo', 'Penyaluran paket beras, minyak goreng, dan santunan tunai kepada keluarga wali yatim dan lansia dhuafa di lingkungan sekitar panti asuhan.', 'https://images.unsplash.com/photo-1593113598332-cd288d649433?auto=format&fit=crop&w=900&q=80', '2026-08-29'),
-(6, 'Asrama & Kemandirian', 'Bimbingan Belajar Malam & Pelatihan Komputer Santri', 'Pendampingan mengerjakan tugas sekolah dan pelatihan literasi komputer dasar bagi santri tingkat SMP dan SMA di ruang belajar asrama.', '/img/hero-bg.jpg', '2026-08-15');
-
 -- ----------------------------------------------------------------------------
 -- 12. TABEL PESAN / KONFIRMASI TAMU & NOTIFIKASI ADMIN
 -- ----------------------------------------------------------------------------
@@ -403,12 +362,6 @@ CREATE TABLE `program_donasi` (
   PRIMARY KEY (`id_program`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `program_donasi` (`id_program`, `title`, `category`, `description`, `target`, `base_collected`, `base_donors`, `status`) VALUES
-('prog-1', 'Beasiswa SPP & Seragam Sekolah Santri', 'Pendidikan', 'Menjamin biaya SPP, buku & perlengkapan sekolah SD hingga SMA.', 25000000, 0, 0, 'AKTIF'),
-('prog-2', 'Beras, Lauk Bergizi & Vitamin Harian', 'Pangan & Gizi', 'Kebutuhan makan sehat 3x sehari bagi seluruh anak asuh mukim.', 15000000, 0, 0, 'AKTIF'),
-('prog-3', 'Pemeliharaan Kamar & Ruang Belajar', 'Sarana Asrama', 'Perbaikan fasilitas tidur, lemari belajar, dan sanitasi asrama.', 40000000, 0, 0, 'AKTIF'),
-('prog-4', 'Santunan Yatim Non-Mukim & Dhuafa', 'Sosial Yatim', 'Paket sembako & uang saku pendidikan yatim sekitar Candimulyo.', 12000000, 0, 0, 'AKTIF');
-
 DROP TABLE IF EXISTS `pengajuan_adopsi`;
 CREATE TABLE `pengajuan_adopsi` (
   `id_pengajuan` varchar(100) NOT NULL,
@@ -450,9 +403,6 @@ CREATE TABLE `pengaturan_pembayaran` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `pengaturan_pembayaran` (`id`, `qris_enabled`, `qris_nmid`, `qris_merchant_name`, `qris_image`, `banks_json`) VALUES
-(1, 1, 'ID1026507480998', 'LKSA AS SHOLIHIN — Candimulyo Jombang', 'img/qris_assholihin.jpg', '[{"id":"bsi","name":"Bank Syariah Indonesia (BSI)","accountNumber":"","accountName":"LKSA As-Sholihin","enabled":false},{"id":"bri","name":"Bank BRI","accountNumber":"","accountName":"LKSA As-Sholihin","enabled":false}]');
 
 DROP TABLE IF EXISTS `riwayat_perubahan`;
 CREATE TABLE `riwayat_perubahan` (

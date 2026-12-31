@@ -1771,7 +1771,16 @@ Balas HANYA JSON murni tanpa markdown:
                 nominal: Number(kasForm.nominal),
                 pj: kasForm.pj || adminUser?.name || 'Administrator Yayasan'
             };
-            setKasList((prev) => [newKas, ...prev]);
+            setKasList((prev) => {
+                const next = [newKas, ...prev];
+                try {
+                    localStorage.setItem('assholihin_admin_kas', JSON.stringify(next));
+                    window.dispatchEvent(new Event('assholihin-data-updated'));
+                } catch {
+                    // ignore
+                }
+                return next;
+            });
             logHistory({
                 entity: 'kas',
                 action: 'tambah',
