@@ -32,7 +32,6 @@
   align-items: center;
   justify-content: center;
   padding: 48px 64px;
-  transition: opacity 0.45s ease, transform 0.65s cubic-bezier(0.65, 0, 0.35, 1), visibility 0.45s;
 }
 
 .auth-form-pane.login {
@@ -74,7 +73,6 @@
   border: 1px solid rgba(16, 185, 129, 0.25);
   box-shadow: 0 14px 36px rgba(6, 78, 59, 0.22);
   z-index: 10;
-  transition: left 0.85s cubic-bezier(0.65, 0, 0.35, 1);
 }
 
 .auth-dark-card.active .auth-visual-slider {
@@ -106,49 +104,6 @@
   border-color: #059669;
   background: #ffffff;
   box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.12);
-}
-
-/* Looping Gallery Marquee inside Visual Slider */
-.auth-gallery-backdrop {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  opacity: 0.45;
-  mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 14%, black 86%, transparent 100%);
-}
-
-.auth-gallery-track-up {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  animation: authPhotoLoopUp 24s linear infinite;
-}
-
-.auth-gallery-track-down {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  animation: authPhotoLoopDown 28s linear infinite;
-}
-
-@keyframes authPhotoLoopUp {
-  0% {
-    transform: translateY(0%);
-  }
-  100% {
-    transform: translateY(-50%);
-  }
-}
-
-@keyframes authPhotoLoopDown {
-  0% {
-    transform: translateY(-50%);
-  }
-  100% {
-    transform: translateY(0%);
-  }
 }
 
 /* Android / Mobile App-Like Clean Layout */

@@ -11,42 +11,6 @@ import {
 import { loginAccount, registerDonor } from '../lib/auth';
 import './AuthSlide.css';
 
-const AUTH_GALLERY_PHOTOS = [
-    '1769857150_WhatsApp Image 2026-01-28 at 08.58.54.jpeg',
-    '1769857455_WhatsApp Image 2026-01-28 at 08.58.10.jpeg',
-    '1770135588_WhatsApp Image 2026-01-28 at 08.59.33.jpeg',
-    '1770135608_WhatsApp Image 2026-01-28 at 09.00.22.jpeg',
-    '1770441619_WhatsApp Image 2026-02-07 at 11.26.56.jpeg',
-    '1770441654_WhatsApp Image 2026-02-07 at 11.26.57.jpeg'
-].map((name) => `${import.meta.env.BASE_URL}gallery/${encodeURIComponent(name)}`);
-
-function LoopingGallery() {
-    return (
-        <div className="auth-gallery-backdrop grid grid-cols-2 gap-3 p-4">
-            <div className="auth-gallery-track-up">
-                {[...AUTH_GALLERY_PHOTOS, ...AUTH_GALLERY_PHOTOS].map((src, idx) => (
-                    <img
-                        key={`up-${idx}`}
-                        src={src}
-                        alt=""
-                        className="w-full h-32 object-cover rounded-2xl border border-white/15 shadow-md"
-                    />
-                ))}
-            </div>
-            <div className="auth-gallery-track-down">
-                {[...AUTH_GALLERY_PHOTOS.slice().reverse(), ...AUTH_GALLERY_PHOTOS.slice().reverse()].map((src, idx) => (
-                    <img
-                        key={`down-${idx}`}
-                        src={src}
-                        alt=""
-                        className="w-full h-32 object-cover rounded-2xl border border-white/15 shadow-md"
-                    />
-                ))}
-            </div>
-        </div>
-    );
-}
-
 /**
  * Halaman login & daftar yang DIPAKAI BERSAMA oleh sisi publik (donatur)
  * dan sisi admin. Satu akun, satu halaman:
@@ -372,9 +336,8 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
                     </form>
                 </div>
 
-                {/* Panel Visual Foto Galeri Loop yang Bergeser */}
+                {/* Panel Visual Statis (tanpa animasi) */}
                 <div className="auth-visual-slider">
-                    <LoopingGallery />
                     <div className="relative z-10 h-full w-full p-7 flex flex-col justify-between bg-gradient-to-t from-emerald-950/90 via-emerald-950/35 to-emerald-950/50">
                         <div>
                             <span className="inline-block px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[11px] font-semibold tracking-wider uppercase text-emerald-200">
