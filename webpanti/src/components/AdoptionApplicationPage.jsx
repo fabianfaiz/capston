@@ -12,6 +12,7 @@ import {
 } from '@heroicons/react/24/outline';
 import AuthGateModal, { isDonorLoggedIn } from './AuthGateModal';
 import { ADOPTION_DOCUMENTS } from '../lib/adoptionDocs';
+import { evaluateCotaApplication, STATUS_NIKAH_COTA_OPTIONS } from '../lib/adoptionAssessment';
 import { logHistory } from '../lib/history';
 
 const STEPS = [
@@ -105,7 +106,7 @@ function AdoptionForm() {
         nik: '',
         usia: 34,
         whatsapp: '',
-        statusNikah: 'Menikah (>= 5 Tahun)',
+        statusNikah: '',
         pekerjaan: 'Pegawai Swasta / BUMN',
         pekerjaanCustom: '',
         penghasilan: 'Rp 7.500.000 - Rp 15.000.000 / bulan',
@@ -196,8 +197,8 @@ function AdoptionForm() {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (!form.namaLengkap.trim() || form.nik.length < 16 || form.whatsapp.length < 10 || !form.alamat.trim() || !form.alasanAdopsi.trim()) {
-            setStepError('Pastikan Nama, NIK (16 digit), WhatsApp (min. 10 digit), Alamat, dan Alasan sudah terisi lengkap.');
+        if (!form.namaLengkap.trim() || form.nik.length < 16 || form.whatsapp.length < 10 || !form.statusNikah || !form.alamat.trim() || !form.alasanAdopsi.trim()) {
+            setStepError('Pastikan Nama, NIK (16 digit), WhatsApp (min. 10 digit), Status Pernikahan, Alamat, dan Alasan sudah terisi lengkap.');
             return;
         }
         if (!form.setujuPrivasi || !form.setujuPernyataan) {
@@ -231,6 +232,11 @@ function AdoptionForm() {
             status: 'MENUNGGU_VERIFIKASI',
             createdAt: new Date().toISOString()
         };
+        // Keputusan otomatis non-AI: skor >= 75% DITERIMA, < 75% DITOLAK.
+        const assessment = evaluateCotaApplication(payload);
+        payload.status = assessment.decision;
+        payload.autoScore = assessment.score;
+        payload.evaluatedAt = new Date().toISOString();
 
         try {
             const existing = JSON.parse(
@@ -346,6 +352,12 @@ function AdoptionForm() {
                                 </>
                             )}
                         </p>
+
+                        {typeof existingApp.autoScore === 'number' && (
+                            <p className="text-xs font-semibold text-slate-600">
+                                Skor kelayakan formulir: <span className="text-primary">{existingApp.autoScore}%</span> (ambang batas 75%)
+                            </p>
+                        )}
 
                         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                             <Link to="/" className="btn-primary text-xs py-2.5 px-5 inline-flex">
@@ -528,6 +540,26 @@ function AdoptionForm() {
                                                 placeholder="0812xxxxxxxx"
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono"
                                             />
+                                        </div>
+                                        <div>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                Status Pernikahan <span className="text-rose-500">*</span>
+                                            </label>
+                                            <select
+                                                required
+                                                value={form.statusNikah}
+                                                onChange={(e) => setForm({ ...form, statusNikah: e.target.value })}
+                                                className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
+                                            >
+                                                <option value="" disabled>
+                                                    Pilih status pernikahan
+                                                </option>
+                                                {STATUS_NIKAH_COTA_OPTIONS.map((opt) => (
+                                                    <option key={opt} value={opt}>
+                                                        {opt}
+                                                    </option>
+                                                ))}
+                                            </select>
                                         </div>
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">Pekerjaan</label>

@@ -7,6 +7,8 @@
 //   identitas anak bila diisi. Tidak menampilkan nama anak ke publik.
 // ============================================================================
 
+import { ADOPTION_DOCUMENTS, countUploadedDocuments } from './adoptionDocs.js';
+
 export const ADOPTION_ELIGIBLE_THRESHOLD = 75;
 
 /**
@@ -137,18 +139,229 @@ export function evaluateChildAdoptionAI(child = {}) {
 }
 
 /**
- * Rubrik kelayakan COTA: total bobot 100%, tanpa nilai dasar +50 & tanpa minus.
- * Usia ideal 30, pernikahan >= 5 tahun 30, penghasilan mampu 20, dokumen lengkap 20.
+ * ============================================================================
+ * RUBRIK KELAYAKAN CALON ORANG TUA ANGKAT (COTA) — 100% ATURAN DETERMINISTIK
+ * ============================================================================
+ * Seluruh poin dihitung dari field yang benar-benar diisi pemohon pada
+ * formulir publik (/pengajuan-adopsi). Tidak ada model AI, tidak ada nilai
+ * dasar, tidak ada pengurangan, dan tidak ada field yang dikarang sistem
+ * (agama, jumlah anak, kesehatan, SKCK, dsb. tidak dinilai karena tidak ada
+ * di formulir publik).
+ *
+ * Total bobot = 100%:
+ *   - Usia pemohon               30%  (ideal 30–55 tahun; 25–29 / 56–60 = separuh)
+ *   - Status pernikahan          30%  (menikah >= 5 tahun; < 5 tahun = separuh)
+ *   - Kelengkapan dokumen unggah 26%  (proporsional jumlah berkas / 6)
+ *   - Penghasilan bulanan         7%  (>= Rp 7.500.000; menengah = separuh)
+ *   - Tempat tinggal              4%
+ *   - Pekerjaan                   3%
+ *
+ * Ambang keputusan: skor >= 75% => DITERIMA, skor < 75% => DITOLAK.
+ * Bobot dirancang agar kegagalan syarat kritis (usia di luar 25–60 tahun,
+ * belum menikah/orang tua tunggal, atau tidak mengunggah dokumen sama sekali)
+ * tidak dapat ditutupi oleh kriteria lain — skor maksimumnya selalu < 75%.
+ * Keputusan dihitung ulang dari data formulir sehingga tidak dapat dimanipulasi.
+ */
+export const BOBOT_KELAYAKAN_COTA = {
+    usia: 30,
+    statusNikah: 30,
+    penghasilan: 7,
+    dokumen: 26,
+    tempatTinggal: 4,
+    pekerjaan: 3
+};
+
+export const STATUS_NIKAH_COTA_OPTIONS = [
+    'Menikah (>= 5 Tahun)',
+    'Menikah (< 5 Tahun)',
+    'Belum Menikah / Lajang',
+    'Janda / Duda (Orang Tua Tunggal)'
+];
+
+function nilaiUsiaCota(rawAge) {
+    const age = Number(rawAge);
+    if (!Number.isFinite(age) || age <= 0) {
+        return { earned: 0, status: 'Tidak Memenuhi', desc: 'Usia pemohon tidak diisi atau tidak valid.' };
+    }
+    if (age >= 30 && age <= 55) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.usia,
+            status: 'Memenuhi',
+            desc: `Usia ${age} tahun berada pada rentang ideal 30–55 tahun sesuai PP No. 54/2007 Pasal 13.`
+        };
+    }
+    if ((age >= 25 && age <= 29) || (age >= 56 && age <= 60)) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.usia / 2,
+            status: 'Perlu Tinjauan',
+            desc: `Usia ${age} tahun di luar rentang ideal 30–55 tahun, namun masih dalam batas tinjauan (25–29 atau 56–60 tahun).`
+        };
+    }
+    return {
+        earned: 0,
+        status: 'Tidak Memenuhi',
+        desc: `Usia ${age} tahun berada di luar rentang ideal 30–55 tahun.`
+    };
+}
+
+function nilaiStatusNikahCota(rawStatus) {
+    const s = String(rawStatus || '').trim();
+    if (!s) {
+        return { earned: 0, status: 'Tidak Memenuhi', desc: 'Status pernikahan belum dipilih pada formulir.' };
+    }
+    const low = s.toLowerCase();
+    if (s.includes('>= 5')) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.statusNikah,
+            status: 'Memenuhi',
+            desc: 'Sudah menikah minimal 5 tahun: menunjukkan stabilitas pengasuhan jangka panjang.'
+        };
+    }
+    if (low.includes('belum menikah') || low.includes('lajang')) {
+        return {
+            earned: 0,
+            status: 'Tidak Memenuhi',
+            desc: 'Belum menikah / lajang belum memenuhi syarat utama pengangkatan anak sebagai pasangan suami-istri.'
+        };
+    }
+    if (low.includes('janda') || low.includes('duda')) {
+        return {
+            earned: 0,
+            status: 'Tidak Memenuhi',
+            desc: 'Orang tua tunggal (janda/duda) tidak memenuhi syarat umum adopsi bersama pasangan dan wajib melalui jalur khusus Dinas Sosial.'
+        };
+    }
+    if (low.includes('menikah')) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.statusNikah / 2,
+            status: 'Perlu Tinjauan',
+            desc: 'Sudah menikah namun kurang dari 5 tahun: stabilitas pernikahan masih perlu ditinjau.'
+        };
+    }
+    return {
+        earned: 0,
+        status: 'Tidak Memenuhi',
+        desc: 'Status pernikahan tidak dikenali.'
+    };
+}
+
+function nilaiPenghasilanCota(rawGaji) {
+    const gaji = String(rawGaji || '');
+    if (gaji.includes('7.500') || gaji.includes('> Rp 15')) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.penghasilan,
+            status: 'Memenuhi',
+            desc: `Penghasilan ${gaji || '-'} dinilai mampu memenuhi kebutuhan anak.`
+        };
+    }
+    if (gaji.includes('3.500.000 - Rp 7.500.000')) {
+        return {
+            earned: Math.round(BOBOT_KELAYAKAN_COTA.penghasilan / 2),
+            status: 'Perlu Tinjauan',
+            desc: `Penghasilan ${gaji} berada di batas menengah; kemampuan ekonomi perlu ditinjau.`
+        };
+    }
+    return {
+        earned: 0,
+        status: 'Tidak Memenuhi',
+        desc: `Penghasilan ${gaji || '-'} berada di bawah batas kemampuan ekonomi yang disyaratkan.`
+    };
+}
+
+function nilaiDokumenCota(app) {
+    const uploaded = countUploadedDocuments(app);
+    const total = ADOPTION_DOCUMENTS.length;
+    const earned = Math.round((uploaded / total) * BOBOT_KELAYAKAN_COTA.dokumen);
+    return {
+        uploaded,
+        total,
+        earned,
+        status: uploaded === total ? 'Memenuhi' : uploaded > 0 ? 'Perlu Tinjauan' : 'Tidak Memenuhi',
+        desc: `${uploaded} dari ${total} dokumen persyaratan terunggah di formulir publik (${BOBOT_KELAYAKAN_COTA.dokumen} × ${uploaded}/${total} = ${earned} poin).`
+    };
+}
+
+function nilaiTempatTinggalCota(rawTempat) {
+    const s = String(rawTempat || '');
+    if (s.includes('Milik Sendiri')) {
+        return {
+            earned: BOBOT_KELAYAKAN_COTA.tempatTinggal,
+            status: 'Memenuhi',
+            desc: 'Rumah milik sendiri: hunian permanen yang menunjang kestabilan pengasuhan anak.'
+        };
+    }
+    if (s.includes('Dinas')) {
+        return { earned: 3, status: 'Memenuhi', desc: 'Rumah dinas: hunian tersedia selama masa kerja pemohon.' };
+    }
+    if (s.includes('Keluarga') || s.includes('Orang Tua')) {
+        return { earned: 2, status: 'Perlu Tinjauan', desc: 'Rumah keluarga / orang tua: perlu konfirmasi izin dan kestabilan hunian.' };
+    }
+    if (s.includes('Kontrak') || s.includes('Sewa')) {
+        return { earned: 1, status: 'Perlu Tinjauan', desc: 'Kontrak / sewa tahunan: hunian bersifat sementara dan perlu ditinjau.' };
+    }
+    return { earned: 0, status: 'Tidak Memenuhi', desc: 'Status tempat tinggal belum dipilih pada formulir.' };
+}
+
+function nilaiPekerjaanCota(app) {
+    const kerja = String(app.pekerjaanFinal || app.pekerjaan || '').trim();
+    const low = kerja.toLowerCase();
+    if (!low) {
+        return { earned: 0, status: 'Tidak Memenuhi', desc: 'Pekerjaan belum diisi pada formulir.' };
+    }
+    if (low.includes('asn') || low.includes('tni') || low.includes('polri')) {
+        return { earned: BOBOT_KELAYAKAN_COTA.pekerjaan, status: 'Memenuhi', desc: `Pekerjaan ${kerja}: pendapatan tetap dan stabil.` };
+    }
+    if (low.includes('pegawai') || low.includes('bumn') || low.includes('wirausaha') || low.includes('pengusaha')) {
+        return { earned: 3, status: 'Memenuhi', desc: `Pekerjaan ${kerja}: penghasilan relatif stabil.` };
+    }
+    return { earned: 2, status: 'Perlu Tinjauan', desc: `Pekerjaan ${kerja}: stabilitas penghasilan perlu ditinjau.` };
+}
+
+export function evaluateCotaApplication(app = {}) {
+    const usia = nilaiUsiaCota(app.usia);
+    const statusNikah = nilaiStatusNikahCota(app.statusNikah);
+    const penghasilan = nilaiPenghasilanCota(app.penghasilan);
+    const dokumen = nilaiDokumenCota(app);
+    const tempatTinggal = nilaiTempatTinggalCota(app.tempatTinggalFinal || app.tempatTinggal);
+    const pekerjaan = nilaiPekerjaanCota(app);
+
+    const criteria = [
+        { key: 'usia', title: 'Usia Pemohon', max: BOBOT_KELAYAKAN_COTA.usia, ...usia },
+        { key: 'statusNikah', title: 'Status Pernikahan', max: BOBOT_KELAYAKAN_COTA.statusNikah, ...statusNikah },
+        { key: 'penghasilan', title: 'Penghasilan Bulanan', max: BOBOT_KELAYAKAN_COTA.penghasilan, ...penghasilan },
+        { key: 'dokumen', title: 'Kelengkapan Dokumen', max: BOBOT_KELAYAKAN_COTA.dokumen, ...dokumen },
+        { key: 'tempatTinggal', title: 'Tempat Tinggal', max: BOBOT_KELAYAKAN_COTA.tempatTinggal, ...tempatTinggal },
+        { key: 'pekerjaan', title: 'Pekerjaan', max: BOBOT_KELAYAKAN_COTA.pekerjaan, ...pekerjaan }
+    ];
+
+    const score = Math.max(0, Math.min(100, criteria.reduce((total, c) => total + c.earned, 0)));
+    const accepted = score >= ADOPTION_ELIGIBLE_THRESHOLD;
+    const decision = accepted ? 'DITERIMA' : 'DITOLAK';
+    const verdict = accepted
+        ? 'DITERIMA — LAYAK LANJUT VERIFIKASI'
+        : 'DITOLAK — BELUM MEMENUHI 75%';
+    const summary = accepted
+        ? `Skor kelayakan ${score}% telah mencapai ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITERIMA untuk tahap verifikasi lanjutan dan Home Visit.`
+        : `Skor kelayakan ${score}% masih di bawah ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITOLAK secara otomatis.`;
+
+    return {
+        score,
+        threshold: ADOPTION_ELIGIBLE_THRESHOLD,
+        accepted,
+        decision,
+        verdict,
+        summary,
+        criteria,
+        reasons: criteria.map(({ title, status, desc }) => ({ title, status, desc })),
+        documents: { uploaded: dokumen.uploaded, total: dokumen.total }
+    };
+}
+
+/**
+ * Kompatibilitas: hanya mengembalikan skor 0-100 dari rubrik COTA yang sama.
  */
 export function evaluateCotaCompatibility(app = {}) {
-    let score = 0;
-    const age = Number(app.usia || 30);
-    if (age >= 30 && age <= 55) score += 30;
-    if ((app.statusNikah || '').includes('>= 5')) score += 30;
-    if ((app.penghasilan || '').includes('7.500') || (app.penghasilan || '').includes('> Rp 15')) score += 20;
-    if ((app.kesiapanDokumen || '').includes('Lengkap')) score += 20;
-
-    return Math.max(0, Math.min(100, score));
+    return evaluateCotaApplication(app).score;
 }
 
 function normalizeText(value) {
