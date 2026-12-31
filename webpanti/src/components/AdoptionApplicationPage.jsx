@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     ArrowLeftIcon,
@@ -13,6 +13,17 @@ import {
 import AuthGateModal, { isDonorLoggedIn } from './AuthGateModal';
 import { ADOPTION_DOCUMENTS } from '../lib/adoptionDocs';
 import { evaluateCotaApplication, STATUS_NIKAH_COTA_OPTIONS } from '../lib/adoptionAssessment';
+import {
+    EMPTY_ADOPTION_FORM,
+    getDecisionLabel,
+    isMarriedStatus,
+    stripAdoptionDocuments,
+    validateAdoptionApplication
+} from '../lib/adoptionValidation';
+import {
+    fetchAdoptionByUser,
+    submitAdoptionApplication
+} from '../lib/adoptionApi';
 import { logHistory } from '../lib/history';
 
 const STEPS = [
@@ -20,10 +31,28 @@ const STEPS = [
     { id: 2, title: 'Data Pemohon & Dokumen' }
 ];
 
-// Batas ukuran berkas yang diunggah agar aman terhadap kuota localStorage.
+// Batas ukuran berkas yang diunggah agar aman terhadap kuota penyimpanan.
 const MAX_PDF_BYTES = 1.5 * 1024 * 1024; // PDF maks. 1,5 MB per berkas
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // gambar besar akan dikompres otomatis
 const MAX_TOTAL_CHARS = 3.6 * 1024 * 1024; // total data URL seluruh dokumen
+
+const getSessionUser = () => {
+    try {
+        return JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+    } catch {
+        return null;
+    }
+};
+
+const getUserId = (user) => String(user?.id || user?.email || user?.whatsapp || '').trim();
+
+const makeInitialForm = () => ({
+    ...EMPTY_ADOPTION_FORM,
+    prefUsiaAnak: '',
+    prefJkAnak: '',
+    prefStatusAnak: '',
+    dokumenUploads: {}
+});
 
 const readFileAsDataUrl = (file) =>
     new Promise((resolve, reject) => {
@@ -33,7 +62,7 @@ const readFileAsDataUrl = (file) =>
         reader.readAsDataURL(file);
     });
 
-// Kompres foto dokumen (KTP/KK/SKCK dsb.) agar muat di localStorage dan tetap terbaca.
+// Kompres foto dokumen (KTP/KK/SKCK dsb.) agar muat disimpan dan tetap terbaca.
 const compressImageFile = async (file) => {
     const raw = await readFileAsDataUrl(file);
     try {
@@ -67,57 +96,64 @@ function AdoptionForm() {
     const [step, setStep] = useState(1);
     const [stepError, setStepError] = useState('');
     const [uploadingDoc, setUploadingDoc] = useState('');
+    const [submitting, setSubmitting] = useState(false);
     const [forceNew, setForceNew] = useState(false);
-    const [existingApp, setExistingApp] = useState(() => {
-        try {
-            const list = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
-            return list[0] || null;
-        } catch {
-            return null;
-        }
-    });
+    const apiModeRef = useRef(false);
+    const [userId, setUserId] = useState(() => getUserId(getSessionUser()));
+    const [existingApp, setExistingApp] = useState(null);
 
-    // Dengarkan perubahan status dari Admin secara real-time
+    const [form, setForm] = useState(makeInitialForm);
+
+    // Ambil pengajuan milik akun yang sedang login (TiDB via API; fallback localStorage saat dev lokal).
     useEffect(() => {
-        const syncStatus = () => {
+        let active = true;
+        const user = getSessionUser();
+        const uid = getUserId(user);
+        setUserId(uid);
+
+        const loadFromLocal = () => {
             try {
                 const list = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
-                setExistingApp(list[0] || null);
+                const mine = Array.isArray(list)
+                    ? list.filter((a) => a && uid && String(a.userId || '') === uid)
+                    : [];
+                mine.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+                if (active) setExistingApp(mine[0] || null);
             } catch {
-                // ignore
+                if (active) setExistingApp(null);
             }
         };
-        window.addEventListener('storage', syncStatus);
-        window.addEventListener('assholihin-data-updated', syncStatus);
-        return () => {
-            window.removeEventListener('storage', syncStatus);
-            window.removeEventListener('assholihin-data-updated', syncStatus);
-        };
-    }, []);
 
-    const [form, setForm] = useState({
-        // Step 1: Preferensi Anak (privasi anak terjaga; pencocokan dilakukan di admin)
-        prefUsiaAnak: 'Di bawah 6 Tahun',
-        prefJkAnak: 'Semua Jenis Kelamin',
-        prefStatusAnak: 'Yatim Piatu',
-        prefCatatanAnak: '',
-        // Step 2: Identitas Perwakilan Orang Tua & Dokumen
-        namaLengkap: '',
-        nik: '',
-        usia: 34,
-        whatsapp: '',
-        statusNikah: '',
-        pekerjaan: 'Pegawai Swasta / BUMN',
-        pekerjaanCustom: '',
-        penghasilan: 'Rp 7.500.000 - Rp 15.000.000 / bulan',
-        tempatTinggal: 'Rumah Milik Sendiri',
-        alamat: '',
-        kesiapanDokumen: 'Lengkap (KTP, KK, Akta Nikah, Surat Sehat, SKCK, Slip Gaji)',
-        dokumenUploads: {},
-        alasanAdopsi: '',
-        setujuPrivasi: false,
-        setujuPernyataan: false
-    });
+        const load = async () => {
+            if (!uid) {
+                if (active) setExistingApp(null);
+                return;
+            }
+            const res = await fetchAdoptionByUser(uid);
+            if (!active) return;
+            if (res.ok && Array.isArray(res.data)) {
+                apiModeRef.current = true;
+                setExistingApp(res.data[0] || null);
+                return;
+            }
+            apiModeRef.current = false;
+            loadFromLocal();
+        };
+
+        load();
+
+        const syncLocal = () => {
+            if (!apiModeRef.current) loadFromLocal();
+        };
+        window.addEventListener('storage', syncLocal);
+        window.addEventListener('assholihin-data-updated', syncLocal);
+        return () => {
+            active = false;
+            window.removeEventListener('storage', syncLocal);
+            window.removeEventListener('assholihin-data-updated', syncLocal);
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const validateStep1 = () => {
         if (!form.prefUsiaAnak) return 'Pilih preferensi rentang usia anak.';
@@ -158,6 +194,16 @@ function AdoptionForm() {
         try {
             const dataUrl = isImage ? await compressImageFile(file) : await readFileAsDataUrl(file);
 
+            const duplicate = ADOPTION_DOCUMENTS.find(
+                (d) => d.key !== doc.key && form.dokumenUploads?.[d.key]?.dataUrl === dataUrl
+            );
+            if (duplicate) {
+                setStepError(
+                    `Berkas yang dipilih sama dengan ${duplicate.label}. Setiap dokumen wajib memakai berkas yang berbeda.`
+                );
+                return;
+            }
+
             const otherChars = ADOPTION_DOCUMENTS.filter((d) => d.key !== doc.key).reduce(
                 (total, d) => total + (form.dokumenUploads?.[d.key]?.dataUrl?.length || 0),
                 0
@@ -195,10 +241,22 @@ function AdoptionForm() {
         });
     };
 
-    const handleSubmit = (e) => {
+    const handleStatusNikahChange = (value) => {
+        setForm((prev) => ({
+            ...prev,
+            statusNikah: value,
+            ...(isMarriedStatus(value)
+                ? {}
+                : { pasanganNama: '', pasanganNik: '', pasanganSetuju: false })
+        }));
+    };
+
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!form.namaLengkap.trim() || form.nik.length < 16 || form.whatsapp.length < 10 || !form.statusNikah || !form.alamat.trim() || !form.alasanAdopsi.trim()) {
-            setStepError('Pastikan Nama, NIK (16 digit), WhatsApp (min. 10 digit), Status Pernikahan, Alamat, dan Alasan sudah terisi lengkap.');
+        if (submitting) return;
+
+        if (!form.namaLengkap.trim() || !form.nik || !form.whatsapp || !form.statusNikah || !form.alamat.trim() || !form.alasanAdopsi.trim()) {
+            setStepError('Pastikan Nama, NIK, WhatsApp, Status Pernikahan, Alamat, dan Alasan sudah terisi lengkap.');
             return;
         }
         if (!form.setujuPrivasi || !form.setujuPernyataan) {
@@ -209,6 +267,13 @@ function AdoptionForm() {
             setStepError('Tunggu proses unggah dokumen selesai terlebih dahulu.');
             return;
         }
+
+        const activeUserId = userId || getUserId(getSessionUser());
+        if (!activeUserId) {
+            setStepError('Sesi akun tidak ditemukan. Silakan masuk kembali.');
+            return;
+        }
+
         const uploadedCount = ADOPTION_DOCUMENTS.filter((doc) => form.dokumenUploads?.[doc.key]?.dataUrl).length;
         const autoKesiapanDokumen =
             uploadedCount === ADOPTION_DOCUMENTS.length
@@ -216,55 +281,113 @@ function AdoptionForm() {
                 : uploadedCount > 0
                 ? `Sebagian (${uploadedCount}/${ADOPTION_DOCUMENTS.length} berkas terunggah)`
                 : 'Belum Lengkap';
-        setStepError('');
 
         const payload = {
             id: `COTA-${Date.now()}`,
+            userId: activeUserId,
+            submittedBy: activeUserId,
             ...form,
             kesiapanDokumen: autoKesiapanDokumen,
             // Field kompatibilitas untuk tampilan/pencocokan lama
             usiaAnak: form.prefUsiaAnak,
             statusAnak: form.prefStatusAnak,
             pekerjaanFinal:
-                form.pekerjaan === 'Lainnya' ? form.pekerjaanCustom || 'Lainnya' : form.pekerjaan,
+                form.pekerjaan === 'Lainnya' ? form.pekerjaanCustom.trim() || 'Lainnya' : form.pekerjaan,
             tempatTinggalFinal: form.tempatTinggal,
             alasanAdopsiFinal: form.alasanAdopsi,
-            status: 'MENUNGGU_VERIFIKASI',
             createdAt: new Date().toISOString()
         };
-        // Keputusan otomatis non-AI: skor >= 75% DITERIMA, < 75% DITOLAK.
-        const assessment = evaluateCotaApplication(payload);
-        payload.status = assessment.decision;
-        payload.autoScore = assessment.score;
-        payload.evaluatedAt = new Date().toISOString();
+
+        // Validasi yang sama juga dijalankan di server (api/adoption.js).
+        const errors = validateAdoptionApplication(payload);
+        if (errors.length > 0) {
+            setStepError(errors[0]);
+            return;
+        }
+
+        setStepError('');
+        setSubmitting(true);
 
         try {
-            const existing = JSON.parse(
-                localStorage.getItem('assholihin_adoption_applications') || '[]'
-            );
-            localStorage.setItem(
-                'assholihin_adoption_applications',
-                JSON.stringify([payload, ...(Array.isArray(existing) ? existing : [])])
-            );
+            // 1) Coba kirim ke server (TiDB) — skor & keputusan dihitung di server.
+            const res = await submitAdoptionApplication(payload, activeUserId);
+            if (res.ok && res.data) {
+                setExistingApp(res.data);
+                setForceNew(false);
+                apiModeRef.current = true;
+                logHistory({
+                    entity: 'adopsi',
+                    action: 'tambah',
+                    entityId: res.data.id,
+                    summary: `Pengajuan adopsi COTA baru a.n. ${res.data.namaLengkap || '-'} dari halaman publik`,
+                    after: stripAdoptionDocuments(res.data),
+                    actor: 'Pemohon (Publik)'
+                });
+                return;
+            }
+
+            // 2) Jika API tidak tersedia (mis. dev lokal tanpa serverless), pakai fallback localStorage.
+            if (!res.unavailable) {
+                setStepError(res.error || 'Pengajuan gagal dikirim. Silakan periksa kembali data Anda.');
+                return;
+            }
+
+            // Fallback: tolak pengajuan ganda jika akun sudah punya pengajuan DITERIMA
+            let existing = [];
+            try {
+                existing = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
+            } catch {
+                existing = [];
+            }
+            const list = Array.isArray(existing) ? existing : [];
+            const mine = list.filter((a) => a && String(a.userId || '') === activeUserId);
+            if (mine.some((a) => a.status === 'DITERIMA')) {
+                setStepError('Akun ini sudah memiliki pengajuan yang lolos pra-skrining. Pengajuan baru tidak dapat dikirim ulang.');
+                return;
+            }
+
+            const assessment = evaluateCotaApplication(payload);
+            payload.status = assessment.decision;
+            payload.autoScore = assessment.score;
+            payload.evaluatedAt = new Date().toISOString();
+
+            try {
+                localStorage.setItem(
+                    'assholihin_adoption_applications',
+                    JSON.stringify([payload, ...list])
+                );
+            } catch {
+                setStepError(
+                    'Pengajuan gagal disimpan karena ukuran dokumen melebihi kapasitas penyimpanan browser. Kurangi ukuran/hapus beberapa berkas lalu kirim ulang.'
+                );
+                return;
+            }
+
             logHistory({
                 entity: 'adopsi',
                 action: 'tambah',
                 entityId: payload.id,
                 summary: `Pengajuan adopsi COTA baru a.n. ${payload.namaLengkap || '-'} dari halaman publik`,
-                after: payload,
+                after: stripAdoptionDocuments(payload),
                 actor: 'Pemohon (Publik)'
             });
             window.dispatchEvent(new Event('assholihin-data-updated'));
             setExistingApp(payload);
             setForceNew(false);
-        } catch {
-            setStepError(
-                'Pengajuan gagal disimpan karena ukuran dokumen melebihi kapasitas penyimpanan browser. Kurangi ukuran/hapus beberapa berkas lalu kirim ulang.'
-            );
+        } finally {
+            setSubmitting(false);
         }
     };
 
+    const handleNewApplication = () => {
+        setForm(makeInitialForm());
+        setStep(1);
+        setStepError('');
+        setForceNew(true);
+    };
+
     const showStatusCard = !forceNew && existingApp && ['MENUNGGU_VERIFIKASI', 'DITERIMA', 'DITOLAK'].includes(existingApp.status);
+    const decisionLabel = existingApp ? getDecisionLabel(existingApp.status) : '';
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-800">
@@ -321,30 +444,25 @@ function AdoptionForm() {
                                     : 'bg-amber-50 border-amber-200 text-amber-700'
                             }`}
                         >
-                            Status:{' '}
-                            {existingApp.status === 'DITERIMA'
-                                ? 'DITERIMA'
-                                : existingApp.status === 'DITOLAK'
-                                ? 'DITOLAK'
-                                : 'Menunggu Persetujuan Pihak Panti'}
+                            Status: {decisionLabel}
                         </span>
 
                         <h1 className="text-2xl font-heading font-bold text-slate-900">
                             {existingApp.status === 'DITERIMA'
-                                ? 'Selamat! Pengajuan Adopsi Anda Diterima'
+                                ? 'Pengajuan Adopsi Anda Lolos Pra-Skrining'
                                 : existingApp.status === 'DITOLAK'
-                                ? 'Mohon Maaf, Pengajuan Adopsi Belum Dapat Diterima'
+                                ? 'Mohon Maaf, Pengajuan Adopsi Belum Lolos Pra-Skrining'
                                 : 'Pengajuan Anda Masih Dalam Proses Peninjauan'}
                         </h1>
 
                         <p className="text-sm text-slate-600 max-w-lg mx-auto leading-relaxed">
                             {existingApp.status === 'DITERIMA' ? (
                                 <>
-                                    Pengajuan atas nama <strong>{existingApp.namaLengkap}</strong> ({existingApp.id}) telah <strong>DITERIMA</strong> oleh Panti Asuhan As-Sholihin untuk melanjutkan ke tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Tim kami juga akan menghubungi Anda melalui WhatsApp ({existingApp.whatsapp}).
+                                    Pengajuan atas nama <strong>{existingApp.namaLengkap}</strong> ({existingApp.id}) telah <strong>LOLOS PRA-SKRINING</strong> berdasarkan penilaian otomatis formulir dan dapat dilanjutkan ke tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Tim kami akan menghubungi Anda melalui WhatsApp ({existingApp.whatsapp}).
                                 </>
                             ) : existingApp.status === 'DITOLAK' ? (
                                 <>
-                                    Pengajuan atas nama <strong>{existingApp.namaLengkap}</strong> ({existingApp.id}) dinyatakan <strong>DITOLAK</strong> berdasarkan hasil peninjauan kelayakan. Anda dapat melengkapi persyaratan dan mengajukan kembali di lain waktu.
+                                    Pengajuan atas nama <strong>{existingApp.namaLengkap}</strong> ({existingApp.id}) dinyatakan <strong>DITOLAK PRA-SKRINING</strong> karena skor kelayakan belum mencapai ambang batas. Anda dapat memperbaiki data dan mengajukan kembali.
                                 </>
                             ) : (
                                 <>
@@ -359,17 +477,18 @@ function AdoptionForm() {
                             </p>
                         )}
 
+                        <p className="text-[11px] text-slate-500 max-w-lg mx-auto leading-relaxed">
+                            Pra-skrining ini dihitung otomatis oleh sistem berdasarkan data formulir. Keputusan akhir pengangkatan anak tetap berada pada Dinas Sosial, Tim Pertimbangan Perizinan Pengangkatan Anak (PIPA), dan Pengadilan.
+                        </p>
+
                         <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
                             <Link to="/" className="btn-primary text-xs py-2.5 px-5 inline-flex">
                                 Kembali ke Halaman Utama
                             </Link>
-                            {existingApp.status !== 'MENUNGGU_VERIFIKASI' && (
+                            {existingApp.status === 'DITOLAK' && (
                                 <button
                                     type="button"
-                                    onClick={() => {
-                                        setStep(1);
-                                        setForceNew(true);
-                                    }}
+                                    onClick={handleNewApplication}
                                     className="px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                 >
                                     Ajukan Permohonan Baru
@@ -389,7 +508,7 @@ function AdoptionForm() {
                                     Formulir Pengajuan Adopsi Anak
                                 </h1>
                                 <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                                    Lengkapi setiap langkah secara berurutan. Anda tidak dapat lanjut ke langkah berikutnya sebelum data wajib terisi.
+                                    Lengkapi setiap langkah secara berurutan. Semua kolom bertanda <span className="text-rose-500">*</span> wajib diisi; data tidak boleh dikosongkan atau dilewati.
                                 </p>
                             </div>
 
@@ -413,7 +532,7 @@ function AdoptionForm() {
                             </div>
                         </div>
 
-                        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
+                        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6" noValidate>
                             {stepError && (
                                 <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
                                     {stepError}
@@ -432,10 +551,12 @@ function AdoptionForm() {
                                                 Preferensi Rentang Usia Anak <span className="text-rose-500">*</span>
                                             </label>
                                             <select
+                                                required
                                                 value={form.prefUsiaAnak}
                                                 onChange={(e) => setForm({ ...form, prefUsiaAnak: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih rentang usia</option>
                                                 <option value="Di bawah 6 Tahun">Di bawah 6 Tahun</option>
                                                 <option value="6 - 12 Tahun">6 - 12 Tahun</option>
                                                 <option value="Di atas 12 Tahun">Di atas 12 Tahun</option>
@@ -447,10 +568,12 @@ function AdoptionForm() {
                                                 Preferensi Jenis Kelamin <span className="text-rose-500">*</span>
                                             </label>
                                             <select
+                                                required
                                                 value={form.prefJkAnak}
                                                 onChange={(e) => setForm({ ...form, prefJkAnak: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih jenis kelamin</option>
                                                 <option value="Semua Jenis Kelamin">Semua Jenis Kelamin</option>
                                                 <option value="Laki-laki">Laki-laki</option>
                                                 <option value="Perempuan">Perempuan</option>
@@ -461,10 +584,12 @@ function AdoptionForm() {
                                                 Preferensi Status Anak <span className="text-rose-500">*</span>
                                             </label>
                                             <select
+                                                required
                                                 value={form.prefStatusAnak}
                                                 onChange={(e) => setForm({ ...form, prefStatusAnak: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih status anak</option>
                                                 <option value="Yatim Piatu">Yatim Piatu</option>
                                                 <option value="Yatim">Yatim</option>
                                                 <option value="Piatu">Piatu</option>
@@ -497,6 +622,8 @@ function AdoptionForm() {
                                             <input
                                                 type="text"
                                                 required
+                                                minLength={3}
+                                                maxLength={120}
                                                 value={form.namaLengkap}
                                                 onChange={(e) => setForm({ ...form, namaLengkap: e.target.value })}
                                                 placeholder="Sesuai KTP"
@@ -520,26 +647,31 @@ function AdoptionForm() {
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">Usia Perwakilan <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="number"
-                                                min="21"
-                                                max="70"
+                                                min="30"
+                                                max="55"
                                                 required
                                                 value={form.usia}
                                                 onChange={(e) => setForm({ ...form, usia: e.target.value })}
+                                                placeholder="30–55"
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
                                             />
+                                            <p className="text-[11px] text-slate-500 mt-1">
+                                                Sesuai PP No. 54/2007 Pasal 13: usia calon orang tua angkat 30–55 tahun.
+                                            </p>
                                         </div>
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">No. WhatsApp Aktif <span className="text-rose-500">*</span></label>
                                             <input
                                                 type="tel"
                                                 inputMode="numeric"
-                                                maxLength={15}
+                                                maxLength={14}
                                                 required
                                                 value={form.whatsapp}
-                                                onChange={(e) => setForm({ ...form, whatsapp: e.target.value.replace(/\D/g, '').slice(0, 15) })}
+                                                onChange={(e) => setForm({ ...form, whatsapp: e.target.value.replace(/\D/g, '').slice(0, 14) })}
                                                 placeholder="0812xxxxxxxx"
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono"
                                             />
+                                            <p className="text-[11px] text-slate-500 mt-1">Diawali 08, 10–14 digit angka.</p>
                                         </div>
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -548,7 +680,7 @@ function AdoptionForm() {
                                             <select
                                                 required
                                                 value={form.statusNikah}
-                                                onChange={(e) => setForm({ ...form, statusNikah: e.target.value })}
+                                                onChange={(e) => handleStatusNikahChange(e.target.value)}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
                                                 <option value="" disabled>
@@ -562,12 +694,14 @@ function AdoptionForm() {
                                             </select>
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Pekerjaan</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Pekerjaan <span className="text-rose-500">*</span></label>
                                             <select
+                                                required
                                                 value={form.pekerjaan}
                                                 onChange={(e) => setForm({ ...form, pekerjaan: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih pekerjaan</option>
                                                 <option value="Pegawai Swasta / BUMN">Pegawai Swasta / BUMN</option>
                                                 <option value="ASN / TNI / Polri">ASN / TNI / Polri</option>
                                                 <option value="Wirausaha / Pengusaha">Wirausaha / Pengusaha</option>
@@ -577,6 +711,7 @@ function AdoptionForm() {
                                                 <input
                                                     type="text"
                                                     required
+                                                    minLength={2}
                                                     value={form.pekerjaanCustom}
                                                     onChange={(e) => setForm({ ...form, pekerjaanCustom: e.target.value })}
                                                     placeholder="Tuliskan pekerjaan Anda..."
@@ -585,12 +720,14 @@ function AdoptionForm() {
                                             )}
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Penghasilan Bulanan</label>
+                                            <label className="block text-xs font-semibold text-slate-700 mb-1">Penghasilan Bulanan <span className="text-rose-500">*</span></label>
                                             <select
+                                                required
                                                 value={form.penghasilan}
                                                 onChange={(e) => setForm({ ...form, penghasilan: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih rentang penghasilan</option>
                                                 <option value="< Rp 3.500.000 / bulan">&lt; Rp 3.500.000 / bulan</option>
                                                 <option value="Rp 3.500.000 - Rp 7.500.000 / bulan">Rp 3.500.000 - Rp 7.500.000 / bulan</option>
                                                 <option value="Rp 7.500.000 - Rp 15.000.000 / bulan">Rp 7.500.000 - Rp 15.000.000 / bulan</option>
@@ -600,10 +737,12 @@ function AdoptionForm() {
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-700 mb-1">Status Hunian / Tempat Tinggal <span className="text-rose-500">*</span></label>
                                             <select
+                                                required
                                                 value={form.tempatTinggal}
                                                 onChange={(e) => setForm({ ...form, tempatTinggal: e.target.value })}
                                                 className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm"
                                             >
+                                                <option value="" disabled>Pilih status hunian</option>
                                                 <option value="Rumah Milik Sendiri">Rumah Milik Sendiri</option>
                                                 <option value="Rumah Keluarga / Orang Tua">Rumah Keluarga / Orang Tua</option>
                                                 <option value="Kontrak / Sewa Tahunan">Kontrak / Sewa Tahunan</option>
@@ -612,14 +751,66 @@ function AdoptionForm() {
                                         </div>
                                     </div>
 
+                                    {/* Data Pasangan (wajib bila sudah menikah) */}
+                                    {isMarriedStatus(form.statusNikah) && (
+                                        <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
+                                            <div>
+                                                <span className="block text-xs font-bold text-slate-800">
+                                                    Data Pasangan (Suami/Istri) <span className="text-rose-500">*</span>
+                                                </span>
+                                                <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                                                    Pengangkatan anak oleh pasangan suami-istri memerlukan data dan persetujuan kedua belah pihak.
+                                                </p>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                                <div>
+                                                    <label className="block text-xs font-semibold text-slate-700 mb-1">Nama Pasangan <span className="text-rose-500">*</span></label>
+                                                    <input
+                                                        type="text"
+                                                        required
+                                                        minLength={3}
+                                                        maxLength={120}
+                                                        value={form.pasanganNama}
+                                                        onChange={(e) => setForm({ ...form, pasanganNama: e.target.value })}
+                                                        placeholder="Nama suami/istri sesuai KTP"
+                                                        className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-xs font-semibold text-slate-700 mb-1">NIK Pasangan <span className="text-rose-500">*</span></label>
+                                                    <input
+                                                        type="text"
+                                                        inputMode="numeric"
+                                                        maxLength={16}
+                                                        required
+                                                        value={form.pasanganNik}
+                                                        onChange={(e) => setForm({ ...form, pasanganNik: e.target.value.replace(/\D/g, '').slice(0, 16) })}
+                                                        placeholder="3517xxxxxxxxxxxx"
+                                                        className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                                                    />
+                                                </div>
+                                            </div>
+                                            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    required
+                                                    checked={form.pasanganSetuju}
+                                                    onChange={(e) => setForm({ ...form, pasanganSetuju: e.target.checked })}
+                                                    className="mt-0.5 rounded border-slate-300 text-primary focus:ring-primary"
+                                                />
+                                                <span>Pasangan (suami/istri) saya mengetahui dan menyetujui pengajuan adopsi ini.</span>
+                                            </label>
+                                        </div>
+                                    )}
+
                                     <div className="space-y-3 pt-2 border-t border-slate-100">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div>
                                                 <label className="block text-xs font-bold text-slate-800">
-                                                    Unggah Dokumen Persyaratan
+                                                    Unggah Dokumen Persyaratan <span className="text-rose-500">*</span>
                                                 </label>
                                                 <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                                                    Format JPG/PNG/WEBP atau PDF (maks. 1,5 MB). Status kelengkapan dihitung otomatis oleh sistem dari berkas yang Anda unggah.
+                                                    Semua dokumen wajib diunggah dengan berkas yang berbeda (6/6). Format JPG/PNG/WEBP atau PDF (PDF maks. 1,5 MB; gambar maks. 10 MB dan dikompres otomatis).
                                                 </p>
                                             </div>
                                             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
@@ -643,7 +834,7 @@ function AdoptionForm() {
                                                         <div className="flex items-start justify-between gap-2">
                                                             <div className="min-w-0">
                                                                 <span className="block text-xs font-semibold text-slate-800">
-                                                                    {doc.label}
+                                                                    {doc.label} <span className="text-rose-500">*</span>
                                                                 </span>
                                                                 <span className="block text-[11px] text-slate-500 truncate">
                                                                     {uploaded ? uploaded.name : 'Belum diunggah'}
@@ -718,6 +909,7 @@ function AdoptionForm() {
                                         <input
                                             type="text"
                                             required
+                                            minLength={10}
                                             value={form.alamat}
                                             onChange={(e) => setForm({ ...form, alamat: e.target.value })}
                                             placeholder="Jalan, RT/RW, Kecamatan, Kabupaten/Kota"
@@ -730,11 +922,13 @@ function AdoptionForm() {
                                         <textarea
                                             rows="2"
                                             required
+                                            minLength={30}
                                             value={form.alasanAdopsi}
                                             onChange={(e) => setForm({ ...form, alasanAdopsi: e.target.value })}
-                                            placeholder="Ceritakan motivasi Anda..."
+                                            placeholder="Ceritakan motivasi Anda (minimal 30 karakter)..."
                                             className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
                                         />
+                                        <p className="text-[11px] text-slate-500 mt-1">Minimal 30 karakter.</p>
                                     </div>
 
                                     <div className="space-y-2 pt-1">
@@ -788,8 +982,12 @@ function AdoptionForm() {
                                         Langkah Berikutnya &rarr;
                                     </button>
                                 ) : (
-                                    <button type="submit" className="btn-primary text-xs sm:text-sm py-2.5 px-6">
-                                        Kirim Pengajuan Adopsi
+                                    <button
+                                        type="submit"
+                                        disabled={submitting}
+                                        className="btn-primary text-xs sm:text-sm py-2.5 px-6 disabled:opacity-60 disabled:cursor-not-allowed"
+                                    >
+                                        {submitting ? 'Mengirim Pengajuan...' : 'Kirim Pengajuan Adopsi'}
                                     </button>
                                 )}
                             </div>

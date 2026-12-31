@@ -18,7 +18,8 @@ const SYNC_KEYS = [
     'assholihin_admin_kas',
     'assholihin_donor_history',
     'assholihin_deleted_donations',
-    'assholihin_adoption_applications',
+    // Pengajuan adopsi tidak lagi disinkronkan lewat /api/kv (berisi dokumen pribadi);
+    // penyimpanan & penilaiannya ditangani /api/adoption di tabel TiDB terpisah + terenkripsi.
     'assholihin_admin_programs',
     'assholihin_admin_gallery',
     'assholihin_admin_wa',

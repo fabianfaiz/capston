@@ -1,10 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import DynamicIslandToast from './DynamicIslandToast';
 import AuthPage from './AuthPage';
 import { ADOPTION_DOCUMENTS, countUploadedDocuments } from '../lib/adoptionDocs';
 import { evaluateChildAdoptionAI, evaluateCotaApplication } from '../lib/adoptionAssessment';
+import { getDecisionLabel, stripAdoptionDocuments } from '../lib/adoptionValidation';
+import {
+    fetchAdoptionList,
+    upsertAdoptionApplication,
+    deleteAdoptionApplication
+} from '../lib/adoptionApi';
 import {
     DEFAULT_ANAK_ASUH,
     DEFAULT_KAS_TRANSACTIONS,
@@ -164,14 +170,14 @@ export default function AdminDashboard() {
     const [editingCotaId, setEditingCotaId] = useState(null);
     const [cotaForm, setCotaForm] = useState({
         namaLengkap: '',
-        usia: 34,
+        usia: '',
         whatsapp: '',
-        statusNikah: 'Menikah (>= 5 Tahun)',
-        pekerjaan: 'Pegawai Swasta / BUMN',
-        penghasilan: 'Rp 7.500.000 - Rp 15.000.000 / bulan',
-        tempatTinggal: 'Rumah Milik Sendiri',
-        alasanAdopsi: 'Ingin memberikan kasih sayang & pendidikan layak',
-        kesiapanDokumen: 'Lengkap (KTP, KK, Akta Nikah, SKCK, Ket. Sehat)'
+        statusNikah: '',
+        pekerjaan: '',
+        penghasilan: '',
+        tempatTinggal: '',
+        alasanAdopsi: '',
+        kesiapanDokumen: 'Belum Lengkap'
     });
     const [adminWaNumber, setAdminWaNumber] = useState(() => {
         try {
@@ -189,6 +195,7 @@ export default function AdminDashboard() {
             return [];
         }
     });
+    const adoptionApiModeRef = useRef(false);
     const [kasList, setKasList] = useState(() => {
         try {
             const raw = localStorage.getItem('assholihin_admin_kas');
@@ -328,8 +335,87 @@ export default function AdminDashboard() {
      * melalui src/lib/adoptionAssessment.js.
      */
 
+    // Muat pengajuan adopsi dari server (TiDB via /api/adoption). Bila API tidak
+    // tersedia (dev lokal), gunakan localStorage sebagai fallback.
+    useEffect(() => {
+        let active = true;
+
+        const reconcile = async (rows) => {
+            const result = [];
+            for (const app of rows) {
+                const evaluation = evaluateCotaApplication(app);
+                const needsSync = app.status !== evaluation.decision || app.autoScore !== evaluation.score;
+                const nextApp = needsSync
+                    ? {
+                          ...app,
+                          status: evaluation.decision,
+                          autoScore: evaluation.score,
+                          evaluatedAt: app.evaluatedAt || new Date().toISOString()
+                      }
+                    : app;
+                if (needsSync) {
+                    // Sinkronkan ulang hasil evaluasi (mis. aturan rubrik berubah) ke TiDB.
+                    const res = await upsertAdoptionApplication(nextApp);
+                    result.push(res.ok && res.data ? res.data : nextApp);
+                } else {
+                    result.push(nextApp);
+                }
+            }
+            return result;
+        };
+
+        const load = async () => {
+            const res = await fetchAdoptionList();
+            if (!active) return;
+            if (!res.ok || !Array.isArray(res.data)) return;
+
+            adoptionApiModeRef.current = true;
+            if (res.data.length > 0) {
+                const reconciled = await reconcile(res.data);
+                if (active) setCotaApplications(reconciled);
+                return;
+            }
+
+            // Migrasi sekali: data lama di localStorage dipindahkan ke TiDB (payload terenkripsi).
+            let legacy = [];
+            try {
+                legacy = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
+            } catch {
+                legacy = [];
+            }
+            if (Array.isArray(legacy) && legacy.length > 0) {
+                const migrated = [];
+                for (const app of legacy) {
+                    const evaluation = evaluateCotaApplication(app);
+                    const up = await upsertAdoptionApplication({
+                        ...app,
+                        status: evaluation.decision,
+                        autoScore: evaluation.score
+                    });
+                    if (up.ok && up.data) migrated.push(up.data);
+                }
+                if (active && migrated.length > 0) {
+                    setCotaApplications(migrated);
+                    try {
+                        localStorage.removeItem('assholihin_adoption_applications');
+                    } catch {
+                        // ignore
+                    }
+                    return;
+                }
+            }
+            if (active) setCotaApplications([]);
+        };
+
+        load();
+        return () => {
+            active = false;
+        };
+    }, []);
+
     // Hitung & sinkronkan keputusan otomatis seluruh pengajuan COTA:
-    // skor >= 75% => DITERIMA, skor < 75% => DITOLAK.
+    // skor >= 75% => DITERIMA, skor < 75% => DITOLAK. (Fallback lokal; di mode API
+    // keputusan & skor selalu dihitung ulang oleh server di TiDB.)
     useEffect(() => {
         setCotaApplications((prev) => {
             let changed = false;
@@ -347,10 +433,12 @@ export default function AdminDashboard() {
                 return app;
             });
             if (!changed) return prev;
-            try {
-                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(next));
-            } catch {
-                // ignore
+            if (!adoptionApiModeRef.current) {
+                try {
+                    localStorage.setItem('assholihin_adoption_applications', JSON.stringify(next));
+                } catch {
+                    // ignore
+                }
             }
             return next;
         });
@@ -442,60 +530,60 @@ export default function AdminDashboard() {
         showToast('Nomor WhatsApp Admin berhasil diverifikasi & disimpan.');
     };
 
-    const handleSaveCota = (e) => {
+    const handleSaveCota = async (e) => {
         e.preventDefault();
-        let updated;
         const beforeApp = editingCotaId
             ? cotaApplications.find((item) => String(item.id) === String(editingCotaId)) || null
             : null;
-        if (editingCotaId) {
-            updated = cotaApplications.map((item) => {
-                if (item.id !== editingCotaId) return item;
-                const merged = { ...item, ...cotaForm };
-                const evaluation = evaluateCotaApplication(merged);
-                return {
-                    ...merged,
-                    status: evaluation.decision,
-                    autoScore: evaluation.score,
-                    evaluatedAt: new Date().toISOString()
-                };
-            });
-            showToast('Data pengajuan COTA diperbarui & keputusan dihitung ulang.');
-        } else {
-            const draftApp = {
-                id: `COTA-${Date.now()}`,
-                ...cotaForm,
-                createdAt: new Date().toISOString()
-            };
-            const evaluation = evaluateCotaApplication(draftApp);
-            const newApp = {
-                ...draftApp,
-                status: evaluation.decision,
-                autoScore: evaluation.score,
-                evaluatedAt: new Date().toISOString()
-            };
-            updated = [newApp, ...cotaApplications];
-            showToast(`Pengajuan COTA baru ditambahkan: ${evaluation.decision} (${evaluation.score}%).`);
+
+        const base = editingCotaId
+            ? { ...(beforeApp || {}), ...cotaForm, id: editingCotaId }
+            : { id: `COTA-${Date.now()}`, ...cotaForm, createdAt: new Date().toISOString() };
+
+        const evaluation = evaluateCotaApplication(base);
+        let nextApp = {
+            ...base,
+            status: evaluation.decision,
+            autoScore: evaluation.score,
+            evaluatedAt: new Date().toISOString()
+        };
+
+        if (adoptionApiModeRef.current) {
+            const res = await upsertAdoptionApplication(nextApp);
+            if (res.ok && res.data) {
+                nextApp = res.data;
+            } else if (!res.unavailable) {
+                showToast(res.error || 'Gagal menyimpan pengajuan ke server.');
+                return;
+            }
         }
+
+        const updated = editingCotaId
+            ? cotaApplications.map((item) => (String(item.id) === String(editingCotaId) ? nextApp : item))
+            : [nextApp, ...cotaApplications];
+
         setCotaApplications(updated);
-        try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
-        } catch {
-            // ignore
+        if (!adoptionApiModeRef.current) {
+            try {
+                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            } catch {
+                // ignore
+            }
         }
-        const afterApp = updated.find((item) =>
-            editingCotaId ? String(item.id) === String(editingCotaId) : item.namaLengkap === cotaForm.namaLengkap
-        );
         logHistory({
             entity: 'adopsi',
             action: editingCotaId ? 'ubah' : 'tambah',
-            entityId: afterApp?.id || editingCotaId || '',
-            summary: `${editingCotaId ? 'Mengubah' : 'Menambah'} pengajuan adopsi COTA a.n. ${afterApp?.namaLengkap || cotaForm.namaLengkap || '-'
-                }`,
-            before: beforeApp,
-            after: afterApp || null,
+            entityId: nextApp.id,
+            summary: `${editingCotaId ? 'Mengubah' : 'Menambah'} pengajuan adopsi COTA a.n. ${nextApp.namaLengkap || '-'}`,
+            before: beforeApp ? stripAdoptionDocuments(beforeApp) : null,
+            after: stripAdoptionDocuments(nextApp),
             actor: adminUser?.name || 'Admin'
         });
+        showToast(
+            editingCotaId
+                ? `Data pengajuan COTA diperbarui & keputusan dihitung ulang: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
+                : `Pengajuan COTA baru ditambahkan: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
+        );
         setShowCotaForm(false);
         setEditingCotaId(null);
     };
@@ -504,34 +592,43 @@ export default function AdminDashboard() {
         setEditingCotaId(app.id);
         setCotaForm({
             namaLengkap: app.namaLengkap || '',
-            usia: app.usia || 34,
+            usia: app.usia || '',
             whatsapp: app.whatsapp || '',
-            statusNikah: app.statusNikah || 'Menikah (>= 5 Tahun)',
+            statusNikah: app.statusNikah || '',
             pekerjaan: app.pekerjaanFinal || app.pekerjaan || '',
-            penghasilan: app.penghasilan || 'Rp 7.500.000 - Rp 15.000.000 / bulan',
-            tempatTinggal: app.tempatTinggalFinal || app.tempatTinggal || 'Rumah Milik Sendiri',
+            penghasilan: app.penghasilan || '',
+            tempatTinggal: app.tempatTinggalFinal || app.tempatTinggal || '',
             alasanAdopsi: app.alasanAdopsiFinal || app.alasanAdopsi || '',
-            kesiapanDokumen: app.kesiapanDokumen || 'Lengkap (KTP, KK, Akta Nikah, SKCK, Ket. Sehat)'
+            kesiapanDokumen: app.kesiapanDokumen || 'Belum Lengkap'
         });
         setShowCotaForm(true);
     };
 
-    const handleDeleteCota = (appId) => {
+    const handleDeleteCota = async (appId) => {
         const beforeApp = cotaApplications.find((item) => String(item.id) === String(appId)) || null;
+        if (adoptionApiModeRef.current) {
+            const res = await deleteAdoptionApplication(appId);
+            if (!res.ok && !res.unavailable) {
+                showToast(res.error || 'Gagal menghapus pengajuan di server.');
+                return;
+            }
+        }
         const updated = cotaApplications.filter((item) => item.id !== appId);
         setCotaApplications(updated);
         if (selectedCotaForAI?.id === appId) setSelectedCotaForAI(null);
-        try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
-        } catch {
-            // ignore
+        if (!adoptionApiModeRef.current) {
+            try {
+                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            } catch {
+                // ignore
+            }
         }
         logHistory({
             entity: 'adopsi',
             action: 'hapus',
             entityId: appId,
             summary: `Menghapus pengajuan adopsi ${appId} a.n. ${beforeApp?.namaLengkap || '-'}`,
-            before: beforeApp,
+            before: beforeApp ? stripAdoptionDocuments(beforeApp) : null,
             after: null,
             actor: adminUser?.name || 'Admin'
         });
@@ -1143,15 +1240,17 @@ export default function AdminDashboard() {
             if (Array.isArray(nextDonations)) {
                 setDonationList((prev) => (same(prev, nextDonations) ? prev : nextDonations));
             }
-            // Sinkronkan pengajuan adopsi yang masuk dari halaman publik
-            try {
-                const rawApps = localStorage.getItem('assholihin_adoption_applications');
-                const nextApps = rawApps ? JSON.parse(rawApps) : [];
-                if (Array.isArray(nextApps)) {
-                    setCotaApplications((prev) => (same(prev, nextApps) ? prev : nextApps));
+            // Sinkronkan pengajuan adopsi dari localStorage hanya bila API TiDB tidak tersedia
+            if (!adoptionApiModeRef.current) {
+                try {
+                    const rawApps = localStorage.getItem('assholihin_adoption_applications');
+                    const nextApps = rawApps ? JSON.parse(rawApps) : [];
+                    if (Array.isArray(nextApps)) {
+                        setCotaApplications((prev) => (same(prev, nextApps) ? prev : nextApps));
+                    }
+                } catch {
+                    // ignore
                 }
-            } catch {
-                // ignore
             }
             // Sinkronkan riwayat perubahan data
             setHistoryList((prev) => {
@@ -2209,7 +2308,11 @@ export default function AdminDashboard() {
                 }
                 const nextApps = [snapshot, ...cotaApplications];
                 setCotaApplications(nextApps);
-                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
+                if (adoptionApiModeRef.current) {
+                    upsertAdoptionApplication(snapshot).catch(() => {});
+                } else {
+                    localStorage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
+                }
             } else if (entry.entity === 'pembayaran') {
                 localStorage.setItem('assholihin_payment_settings', JSON.stringify(snapshot));
                 const restored = readPaymentSettings();
@@ -4113,7 +4216,7 @@ export default function AdminDashboard() {
                                                         </div>
 
                                                         <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
-                                                            Keputusan otomatis sistem: <strong className={evaluation.accepted ? 'text-emerald-700' : 'text-rose-700'}>{evaluation.decision}</strong>{' '}
+                                                            Keputusan otomatis sistem: <strong className={evaluation.accepted ? 'text-emerald-700' : 'text-rose-700'}>{getDecisionLabel(evaluation.decision)}</strong>{' '}
                                                             karena skor {pct}% {evaluation.accepted ? 'telah mencapai' : 'belum mencapai'} ambang {evaluation.threshold}%.
                                                         </div>
                                                     </div>
@@ -4131,6 +4234,24 @@ export default function AdminDashboard() {
                                                             <span className="text-slate-500">Hunian</span>
                                                             <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.tempatTinggalFinal || selectedCotaForAI.tempatTinggal}</span>
                                                         </div>
+                                                        {selectedCotaForAI.pasanganNama && (
+                                                            <>
+                                                                <div className="py-2.5 flex justify-between gap-2">
+                                                                    <span className="text-slate-500">Pasangan (Suami/Istri)</span>
+                                                                    <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.pasanganNama}</span>
+                                                                </div>
+                                                                <div className="py-2.5 flex justify-between gap-2">
+                                                                    <span className="text-slate-500">NIK Pasangan</span>
+                                                                    <span className="font-semibold text-slate-900 text-right font-mono">{selectedCotaForAI.pasanganNik || '-'}</span>
+                                                                </div>
+                                                                <div className="py-2.5 flex justify-between gap-2">
+                                                                    <span className="text-slate-500">Persetujuan Pasangan</span>
+                                                                    <span className={`font-semibold text-right ${selectedCotaForAI.pasanganSetuju ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                                                        {selectedCotaForAI.pasanganSetuju ? 'Ya, menyetujui' : 'Belum dikonfirmasi'}
+                                                                    </span>
+                                                                </div>
+                                                            </>
+                                                        )}
                                                     </div>
 
                                                     {/* Data lengkap dokumen yang diunggah pemohon dari form publik */}
@@ -4267,7 +4388,7 @@ export default function AdminDashboard() {
                                                     </div>
 
                                                     <p className="text-[11px] text-slate-400">
-                                                        Analisis ini dihitung otomatis oleh aturan sistem (non-AI) dari data formulir publik. Skor &ge; 75% = DITERIMA, &lt; 75% = DITOLAK. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.
+                                                        Analisis ini dihitung otomatis oleh aturan sistem (non-AI) di server dari data formulir publik. Skor &ge; 75% = LOLOS PRA-SKRINING, &lt; 75% = DITOLAK PRA-SKRINING. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.
                                                     </p>
                                                 </div>
                                             </div>
@@ -4283,7 +4404,7 @@ export default function AdminDashboard() {
                                             Daftar Pengajuan Adopsi Masuk
                                         </h2>
                                         <p className="text-xs text-slate-500">
-                                            Skor dihitung otomatis (non-AI) dari data formulir publik. Skor <strong>&ge; 75% = DITERIMA</strong>, <strong>&lt; 75% = DITOLAK</strong>. Klik <strong>Lihat Analisis</strong> untuk rincian perhitungan.
+                                            Skor dihitung otomatis (non-AI) di server dari data formulir publik. Skor <strong>&ge; 75% = LOLOS PRA-SKRINING</strong>, <strong>&lt; 75% = DITOLAK PRA-SKRINING</strong>. Klik <strong>Lihat Analisis</strong> untuk rincian perhitungan.
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -4309,56 +4430,79 @@ export default function AdminDashboard() {
                                             />
                                             <input
                                                 type="number"
-                                                min="21"
-                                                max="65"
+                                                min="30"
+                                                max="55"
                                                 required
                                                 value={cotaForm.usia}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, usia: e.target.value })}
-                                                placeholder="Usia"
+                                                placeholder="Usia (30–55)"
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             />
                                             <input
                                                 type="tel"
                                                 required
+                                                minLength={10}
+                                                maxLength={14}
                                                 value={cotaForm.whatsapp}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, whatsapp: e.target.value })}
                                                 placeholder="No. WhatsApp (0812...)"
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             />
-                                            <input
-                                                type="text"
+                                            <select
                                                 required
                                                 value={cotaForm.pekerjaan}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, pekerjaan: e.target.value })}
-                                                placeholder="Pekerjaan"
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
-                                            />
+                                            >
+                                                <option value="" disabled>Pilih pekerjaan</option>
+                                                <option value="Pegawai Swasta / BUMN">Pegawai Swasta / BUMN</option>
+                                                <option value="ASN / TNI / Polri">ASN / TNI / Polri</option>
+                                                <option value="Wirausaha / Pengusaha">Wirausaha / Pengusaha</option>
+                                                <option value="Lainnya">Lainnya</option>
+                                            </select>
                                             <select
+                                                required
                                                 value={cotaForm.penghasilan}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, penghasilan: e.target.value })}
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             >
+                                                <option value="" disabled>Pilih penghasilan</option>
                                                 <option value="< Rp 3.500.000 / bulan">&lt; Rp 3.500.000 / bulan</option>
                                                 <option value="Rp 3.500.000 - Rp 7.500.000 / bulan">Rp 3.500.000 - Rp 7.500.000 / bulan</option>
                                                 <option value="Rp 7.500.000 - Rp 15.000.000 / bulan">Rp 7.500.000 - Rp 15.000.000 / bulan</option>
                                                 <option value="> Rp 15.000.000 / bulan">&gt; Rp 15.000.000 / bulan</option>
                                             </select>
                                             <select
+                                                required
                                                 value={cotaForm.statusNikah}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, statusNikah: e.target.value })}
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             >
+                                                <option value="" disabled>Pilih status pernikahan</option>
                                                 <option value="Menikah (>= 5 Tahun)">Menikah (&ge; 5 Tahun)</option>
                                                 <option value="Menikah (< 5 Tahun)">Menikah (&lt; 5 Tahun)</option>
                                                 <option value="Belum Menikah / Lajang">Belum Menikah / Lajang</option>
                                                 <option value="Janda / Duda (Orang Tua Tunggal)">Janda / Duda (Orang Tua Tunggal)</option>
                                             </select>
+                                            <select
+                                                required
+                                                value={cotaForm.tempatTinggal}
+                                                onChange={(e) => setCotaForm({ ...cotaForm, tempatTinggal: e.target.value })}
+                                                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                            >
+                                                <option value="" disabled>Pilih status hunian</option>
+                                                <option value="Rumah Milik Sendiri">Rumah Milik Sendiri</option>
+                                                <option value="Rumah Keluarga / Orang Tua">Rumah Keluarga / Orang Tua</option>
+                                                <option value="Kontrak / Sewa Tahunan">Kontrak / Sewa Tahunan</option>
+                                                <option value="Rumah Dinas">Rumah Dinas</option>
+                                            </select>
                                             <input
                                                 type="text"
                                                 required
+                                                minLength={30}
                                                 value={cotaForm.alasanAdopsi}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, alasanAdopsi: e.target.value })}
-                                                placeholder="Alasan Pengajuan Adopsi"
+                                                placeholder="Alasan Pengajuan Adopsi (min. 30 karakter)"
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             />
                                         </div>
@@ -4446,7 +4590,7 @@ export default function AdminDashboard() {
                                                                         : 'bg-rose-50 text-rose-700 border-rose-200'
                                                                         }`}
                                                                 >
-                                                                    {evaluation.decision}
+                                                                    {getDecisionLabel(evaluation.decision)}
                                                                 </span>
                                                             </td>
                                                         </tr>

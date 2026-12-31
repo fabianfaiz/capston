@@ -7,7 +7,7 @@
 //   identitas anak bila diisi. Tidak menampilkan nama anak ke publik.
 // ============================================================================
 
-import { ADOPTION_DOCUMENTS, countUploadedDocuments } from './adoptionDocs.js';
+import { ADOPTION_DOCUMENTS } from './adoptionDocs.js';
 
 export const ADOPTION_ELIGIBLE_THRESHOLD = 75;
 
@@ -149,18 +149,19 @@ export function evaluateChildAdoptionAI(child = {}) {
  * di formulir publik).
  *
  * Total bobot = 100%:
- *   - Usia pemohon               30%  (ideal 30–55 tahun; 25–29 / 56–60 = separuh)
- *   - Status pernikahan          30%  (menikah >= 5 tahun; < 5 tahun = separuh)
- *   - Kelengkapan dokumen unggah 26%  (proporsional jumlah berkas / 6)
+ *   - Usia pemohon               30%  (WAJIB 30–55 tahun; di luar itu 0 poin)
+ *   - Status pernikahan          30%  (WAJIB menikah >= 5 tahun; lainnya 0 poin)
+ *   - Kelengkapan dokumen unggah 26%  (proporsional berkas unik / 6)
  *   - Penghasilan bulanan         7%  (>= Rp 7.500.000; menengah = separuh)
  *   - Tempat tinggal              4%
  *   - Pekerjaan                   3%
  *
  * Ambang keputusan: skor >= 75% => DITERIMA, skor < 75% => DITOLAK.
- * Bobot dirancang agar kegagalan syarat kritis (usia di luar 25–60 tahun,
- * belum menikah/orang tua tunggal, atau tidak mengunggah dokumen sama sekali)
- * tidak dapat ditutupi oleh kriteria lain — skor maksimumnya selalu < 75%.
- * Keputusan dihitung ulang dari data formulir sehingga tidak dapat dimanipulasi.
+ * Syarat kritis (usia & status pernikahan) bersifat mutlak: jika salah satu
+ * gagal, skor maksimum = 40% sehingga tidak mungkin mencapai ambang 75%.
+ * Dokumen dihitung hanya dari berkas unik (duplikat tidak dihitung).
+ * Keputusan dihitung ulang di server (lihat api/adoption.js) dan tidak dapat
+ * dimanipulasi dari sisi klien.
  */
 export const BOBOT_KELAYAKAN_COTA = {
     usia: 30,
@@ -187,20 +188,13 @@ function nilaiUsiaCota(rawAge) {
         return {
             earned: BOBOT_KELAYAKAN_COTA.usia,
             status: 'Memenuhi',
-            desc: `Usia ${age} tahun berada pada rentang ideal 30–55 tahun sesuai PP No. 54/2007 Pasal 13.`
-        };
-    }
-    if ((age >= 25 && age <= 29) || (age >= 56 && age <= 60)) {
-        return {
-            earned: BOBOT_KELAYAKAN_COTA.usia / 2,
-            status: 'Perlu Tinjauan',
-            desc: `Usia ${age} tahun di luar rentang ideal 30–55 tahun, namun masih dalam batas tinjauan (25–29 atau 56–60 tahun).`
+            desc: `Usia ${age} tahun berada pada rentang 30–55 tahun sesuai PP No. 54/2007 Pasal 13.`
         };
     }
     return {
         earned: 0,
         status: 'Tidak Memenuhi',
-        desc: `Usia ${age} tahun berada di luar rentang ideal 30–55 tahun.`
+        desc: `Usia ${age} tahun di luar rentang wajib 30–55 tahun (PP No. 54/2007 Pasal 13): tidak memenuhi syarat.`
     };
 }
 
@@ -233,9 +227,9 @@ function nilaiStatusNikahCota(rawStatus) {
     }
     if (low.includes('menikah')) {
         return {
-            earned: BOBOT_KELAYAKAN_COTA.statusNikah / 2,
-            status: 'Perlu Tinjauan',
-            desc: 'Sudah menikah namun kurang dari 5 tahun: stabilitas pernikahan masih perlu ditinjau.'
+            earned: 0,
+            status: 'Tidak Memenuhi',
+            desc: 'Sudah menikah namun kurang dari 5 tahun: belum memenuhi syarat masa pernikahan minimal 5 tahun (PP No. 54/2007 Pasal 13).'
         };
     }
     return {
@@ -269,15 +263,25 @@ function nilaiPenghasilanCota(rawGaji) {
 }
 
 function nilaiDokumenCota(app) {
-    const uploaded = countUploadedDocuments(app);
     const total = ADOPTION_DOCUMENTS.length;
+    const uploads = app?.dokumenUploads || {};
+    // Hitung berkas unik: satu berkas yang sama tidak boleh dipakai untuk beberapa slot.
+    const seen = new Set();
+    let uploaded = 0;
+    for (const doc of ADOPTION_DOCUMENTS) {
+        const url = uploads?.[doc.key]?.dataUrl;
+        if (typeof url === 'string' && url.length > 0 && !seen.has(url)) {
+            uploaded += 1;
+            seen.add(url);
+        }
+    }
     const earned = Math.round((uploaded / total) * BOBOT_KELAYAKAN_COTA.dokumen);
     return {
         uploaded,
         total,
         earned,
         status: uploaded === total ? 'Memenuhi' : uploaded > 0 ? 'Perlu Tinjauan' : 'Tidak Memenuhi',
-        desc: `${uploaded} dari ${total} dokumen persyaratan terunggah di formulir publik (${BOBOT_KELAYAKAN_COTA.dokumen} × ${uploaded}/${total} = ${earned} poin).`
+        desc: `${uploaded} dari ${total} dokumen persyaratan terunggah (berkas unik) di formulir publik (${BOBOT_KELAYAKAN_COTA.dokumen} × ${uploaded}/${total} = ${earned} poin).`
     };
 }
 
@@ -308,7 +312,7 @@ function nilaiPekerjaanCota(app) {
     if (!low) {
         return { earned: 0, status: 'Tidak Memenuhi', desc: 'Pekerjaan belum diisi pada formulir.' };
     }
-    if (low.includes('asn') || low.includes('tni') || low.includes('polri')) {
+    if (low.includes('asn') || low.includes('pns') || low.includes('tni') || low.includes('polri')) {
         return { earned: BOBOT_KELAYAKAN_COTA.pekerjaan, status: 'Memenuhi', desc: `Pekerjaan ${kerja}: pendapatan tetap dan stabil.` };
     }
     if (low.includes('pegawai') || low.includes('bumn') || low.includes('wirausaha') || low.includes('pengusaha')) {
@@ -338,11 +342,11 @@ export function evaluateCotaApplication(app = {}) {
     const accepted = score >= ADOPTION_ELIGIBLE_THRESHOLD;
     const decision = accepted ? 'DITERIMA' : 'DITOLAK';
     const verdict = accepted
-        ? 'DITERIMA — LAYAK LANJUT VERIFIKASI'
-        : 'DITOLAK — BELUM MEMENUHI 75%';
+        ? 'LOLOS PRA-SKRINING — LAYAK LANJUT VERIFIKASI'
+        : 'DITOLAK PRA-SKRINING — BELUM MEMENUHI 75%';
     const summary = accepted
-        ? `Skor kelayakan ${score}% telah mencapai ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITERIMA untuk tahap verifikasi lanjutan dan Home Visit.`
-        : `Skor kelayakan ${score}% masih di bawah ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITOLAK secara otomatis.`;
+        ? `Skor kelayakan ${score}% telah mencapai ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan LOLOS PRA-SKRINING untuk tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.`
+        : `Skor kelayakan ${score}% masih di bawah ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITOLAK PRA-SKRINING secara otomatis.`;
 
     return {
         score,
