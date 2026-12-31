@@ -4,7 +4,11 @@ import * as XLSX from 'xlsx';
 import DynamicIslandToast from './DynamicIslandToast';
 import AuthPage from './AuthPage';
 import { ADOPTION_DOCUMENTS, countUploadedDocuments } from '../lib/adoptionDocs';
-import { evaluateChildAdoptionAI, evaluateCotaApplication } from '../lib/adoptionAssessment';
+import {
+    evaluateChildAdoptionAI,
+    evaluateCotaApplication,
+    matchChildrenForApplication
+} from '../lib/adoptionAssessment';
 import { getDecisionLabel, stripAdoptionDocuments } from '../lib/adoptionValidation';
 import {
     fetchAdoptionList,
@@ -3663,44 +3667,27 @@ export default function AdminDashboard() {
                                                                         Rekomendasi Anak yang Cocok (Pencocokan Otomatis)
                                                                     </span>
                                                                     <span className="text-[11px] text-slate-600">
-                                                                        Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status'}
+                                                                        Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
                                                                     </span>
                                                                 </div>
                                                             </div>
                                                             <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                                                                {anakList
-                                                                    .map((child) => {
-                                                                        const childAi = evaluateChildAdoptionAI(child);
-                                                                        const prefUsia = selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia';
-                                                                        const prefJk = selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin';
-                                                                        const prefStatus = selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status';
-                                                                        const usiaOk =
-                                                                            prefUsia === 'Semua Usia' ||
-                                                                            (prefUsia.includes('Di bawah 6') && Number(child.usia) <= 6) ||
-                                                                            (prefUsia.includes('6 - 12') && Number(child.usia) >= 6 && Number(child.usia) <= 12) ||
-                                                                            (prefUsia.includes('Di atas 12') && Number(child.usia) > 12);
-                                                                        const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
-                                                                        const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
-                                                                        const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                        return { child, childAi, matchScore };
-                                                                    })
-                                                                    .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                    .map(({ child, childAi, matchScore }) => (
-                                                                        <div
-                                                                            key={child.id}
-                                                                            className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                                                        >
-                                                                            <div>
-                                                                                <span className="font-bold text-slate-900">{child.nama}</span>
-                                                                                <span className="block text-[11px] text-slate-500">
-                                                                                    {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
-                                                                                </span>
-                                                                            </div>
-                                                                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                                {matchScore}% Cocok
+                                                                {matchChildrenForApplication(selectedCotaForAI, anakList).map(({ child, assessment, matchScore }) => (
+                                                                    <div
+                                                                        key={child.id}
+                                                                        className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                                                    >
+                                                                        <div>
+                                                                            <span className="font-bold text-slate-900">{child.nama}</span>
+                                                                            <span className="block text-[11px] text-slate-500">
+                                                                                {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {assessment.score}%
                                                                             </span>
                                                                         </div>
-                                                                    ))}
+                                                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                            {matchScore}% Cocok
+                                                                        </span>
+                                                                    </div>
+                                                                ))}
                                                             </div>
                                                         </div>
                                                         )}
@@ -4346,44 +4333,27 @@ export default function AdminDashboard() {
                                                                     Rekomendasi Anak yang Cocok (Pencocokan Otomatis)
                                                                 </span>
                                                                 <span className="text-[11px] text-slate-600">
-                                                                    Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status'}
+                                                                    Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
                                                                 </span>
                                                             </div>
                                                         </div>
                                                         <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                                                            {anakList
-                                                                .map((child) => {
-                                                                    const childAi = evaluateChildAdoptionAI(child);
-                                                                    const prefUsia = selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia';
-                                                                    const prefJk = selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin';
-                                                                    const prefStatus = selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status';
-                                                                    const usiaOk =
-                                                                        prefUsia === 'Semua Usia' ||
-                                                                        (prefUsia.includes('Di bawah 6') && Number(child.usia) <= 6) ||
-                                                                        (prefUsia.includes('6 - 12') && Number(child.usia) >= 6 && Number(child.usia) <= 12) ||
-                                                                        (prefUsia.includes('Di atas 12') && Number(child.usia) > 12);
-                                                                    const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
-                                                                    const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
-                                                                    const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                    return { child, childAi, matchScore };
-                                                                })
-                                                                .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                .map(({ child, childAi, matchScore }) => (
-                                                                    <div
-                                                                        key={child.id}
-                                                                        className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                                                    >
-                                                                        <div>
-                                                                            <span className="font-bold text-slate-900">{child.nama}</span>
-                                                                            <span className="block text-[11px] text-slate-500">
-                                                                                {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
-                                                                            </span>
-                                                                        </div>
-                                                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                            {matchScore}% Cocok
+                                                            {matchChildrenForApplication(selectedCotaForAI, anakList).map(({ child, assessment, matchScore }) => (
+                                                                <div
+                                                                    key={child.id}
+                                                                    className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                                                >
+                                                                    <div>
+                                                                        <span className="font-bold text-slate-900">{child.nama}</span>
+                                                                        <span className="block text-[11px] text-slate-500">
+                                                                            {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {assessment.score}%
                                                                         </span>
                                                                     </div>
-                                                                ))}
+                                                                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                        {matchScore}% Cocok
+                                                                    </span>
+                                                                </div>
+                                                            ))}
                                                         </div>
                                                     </div>
 

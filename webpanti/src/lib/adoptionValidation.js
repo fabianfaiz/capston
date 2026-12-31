@@ -38,6 +38,11 @@ export const EMPTY_ADOPTION_FORM = {
     setujuPernyataan: false
 };
 
+// Pilihan preferensi anak di tahap 1 (tanpa opsi "Semua ...").
+export const PREF_CHILD_AGE_VALUES = Array.from({ length: 17 }, (_, i) => `${i + 1} Tahun`);
+export const PREF_CHILD_GENDER_VALUES = ['Laki-laki', 'Perempuan'];
+export const PREF_CHILD_STATUS_VALUES = ['Yatim Piatu', 'Yatim', 'Piatu', 'Dhuafa'];
+
 const DATA_URL_PATTERN = /^data:(image\/(jpeg|jpg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/=]+$/i;
 
 export function isValidNik(raw) {
@@ -54,83 +59,108 @@ export function isMarriedStatus(statusNikah) {
 }
 
 /**
- * Mengembalikan array pesan kesalahan (kosong = valid).
+ * Mengembalikan daftar kesalahan terstruktur: [{ field, message }].
+ * `field` dipakai formulir untuk menandai kolom yang salah; `message` untuk
+ * pesan di banner dan respons API.
  */
-export function validateAdoptionApplication(app = {}) {
+export function getAdoptionValidationErrors(app = {}) {
     const errors = [];
+    const push = (field, message) => errors.push({ field, message });
 
-    if (!String(app.prefUsiaAnak || app.usiaAnak || '').trim()) {
-        errors.push('Preferensi rentang usia anak wajib dipilih.');
+    const prefUsia = String(app.prefUsiaAnak || app.usiaAnak || '').trim();
+    if (!prefUsia) {
+        push('prefUsiaAnak', 'Preferensi usia anak wajib dipilih.');
+    } else if (!PREF_CHILD_AGE_VALUES.includes(prefUsia)) {
+        push('prefUsiaAnak', 'Preferensi usia anak tidak valid. Pilih usia dari daftar.');
     }
-    if (!String(app.prefJkAnak || '').trim()) {
-        errors.push('Preferensi jenis kelamin anak wajib dipilih.');
+
+    const prefJk = String(app.prefJkAnak || '').trim();
+    if (!prefJk) {
+        push('prefJkAnak', 'Preferensi jenis kelamin anak wajib dipilih.');
+    } else if (!PREF_CHILD_GENDER_VALUES.includes(prefJk)) {
+        push('prefJkAnak', 'Preferensi jenis kelamin anak tidak valid.');
     }
-    if (!String(app.prefStatusAnak || app.statusAnak || '').trim()) {
-        errors.push('Preferensi status anak wajib dipilih.');
+
+    const prefStatus = String(app.prefStatusAnak || app.statusAnak || '').trim();
+    if (!prefStatus) {
+        push('prefStatusAnak', 'Preferensi status anak wajib dipilih.');
+    } else if (!PREF_CHILD_STATUS_VALUES.includes(prefStatus)) {
+        push('prefStatusAnak', 'Preferensi status anak tidak valid.');
     }
 
     const nama = String(app.namaLengkap || '').trim();
     if (nama.length < 3 || !/[a-zA-Z]/.test(nama)) {
-        errors.push('Nama perwakilan orang tua minimal 3 huruf.');
+        push('namaLengkap', 'Nama perwakilan orang tua minimal 3 huruf.');
     } else if (nama.length > 120) {
-        errors.push('Nama perwakilan orang tua maksimal 120 karakter.');
+        push('namaLengkap', 'Nama perwakilan orang tua maksimal 120 karakter.');
     }
 
     if (!isValidNik(app.nik)) {
-        errors.push('NIK harus 16 digit angka yang valid (bukan angka berulang).');
+        push('nik', 'NIK harus 16 digit angka yang valid (bukan angka berulang).');
     }
 
     const usia = Number(app.usia);
-    if (!Number.isFinite(usia) || usia < 30 || usia > 55) {
-        errors.push('Usia calon orang tua angkat wajib 30–55 tahun sesuai PP No. 54/2007 Pasal 13.');
+    if (!Number.isInteger(usia) || usia < 30 || usia > 55) {
+        push('usia', 'Usia calon orang tua angkat wajib 30–55 tahun sesuai PP No. 54/2007 Pasal 13.');
     }
 
     if (!isValidWhatsapp(app.whatsapp)) {
-        errors.push('Nomor WhatsApp harus diawali 08 dan terdiri dari 10–14 digit angka.');
+        push('whatsapp', 'Nomor WhatsApp harus diawali 08 dan terdiri dari 10–14 digit angka.');
     }
 
     const statusNikah = String(app.statusNikah || '').trim();
     if (!STATUS_NIKAH_COTA_OPTIONS.includes(statusNikah)) {
-        errors.push('Status pernikahan wajib dipilih.');
+        push('statusNikah', 'Status pernikahan wajib dipilih.');
     }
 
     if (isMarriedStatus(statusNikah)) {
-        if (String(app.pasanganNama || '').trim().length < 3) {
-            errors.push('Nama pasangan (suami/istri) wajib diisi.');
+        const pasanganNama = String(app.pasanganNama || '').trim();
+        if (pasanganNama.length < 3 || !/[a-zA-Z]/.test(pasanganNama)) {
+            push('pasanganNama', 'Nama pasangan (suami/istri) wajib diisi minimal 3 huruf.');
         }
         if (!isValidNik(app.pasanganNik)) {
-            errors.push('NIK pasangan harus 16 digit angka yang valid.');
+            push('pasanganNik', 'NIK pasangan harus 16 digit angka yang valid.');
+        } else if (String(app.pasanganNik || '').trim() === String(app.nik || '').trim()) {
+            push('pasanganNik', 'NIK pasangan tidak boleh sama dengan NIK pemohon.');
         }
         if (!app.pasanganSetuju) {
-            errors.push('Persetujuan pasangan (suami/istri) wajib dicentang.');
+            push('pasanganSetuju', 'Persetujuan pasangan (suami/istri) wajib dicentang.');
         }
     }
 
     const pekerjaan = String(app.pekerjaan || '').trim();
     if (!pekerjaan) {
-        errors.push('Pekerjaan wajib dipilih.');
-    } else if (pekerjaan === 'Lainnya' && String(app.pekerjaanCustom || '').trim().length < 2) {
-        errors.push('Tuliskan pekerjaan Anda.');
+        push('pekerjaan', 'Pekerjaan wajib dipilih.');
+    } else if (pekerjaan === 'Lainnya') {
+        const custom = String(app.pekerjaanCustom || '').trim();
+        if (custom.length < 2) {
+            push('pekerjaanCustom', 'Tuliskan pekerjaan Anda (minimal 2 karakter).');
+        } else if (!/[a-zA-Z]/.test(custom)) {
+            push('pekerjaanCustom', 'Tuliskan nama pekerjaan dengan huruf.');
+        }
     }
 
     if (!String(app.penghasilan || '').trim()) {
-        errors.push('Penghasilan bulanan wajib dipilih.');
+        push('penghasilan', 'Penghasilan bulanan wajib dipilih.');
     }
 
     if (!String(app.tempatTinggal || '').trim()) {
-        errors.push('Status tempat tinggal wajib dipilih.');
+        push('tempatTinggal', 'Status tempat tinggal wajib dipilih.');
     }
 
     if (String(app.alamat || '').trim().length < 10) {
-        errors.push('Alamat domisili lengkap minimal 10 karakter.');
+        push('alamat', 'Alamat domisili lengkap minimal 10 karakter.');
     }
 
     if (String(app.alasanAdopsi || '').trim().length < 30) {
-        errors.push('Alasan mengajukan adopsi minimal 30 karakter.');
+        push('alasanAdopsi', 'Alasan mengajukan adopsi minimal 30 karakter.');
     }
 
-    if (!app.setujuPrivasi || !app.setujuPernyataan) {
-        errors.push('Kedua pernyataan persetujuan wajib dicentang.');
+    if (!app.setujuPrivasi) {
+        push('setujuPrivasi', 'Persetujuan pengolahan data pribadi wajib dicentang.');
+    }
+    if (!app.setujuPernyataan) {
+        push('setujuPernyataan', 'Pernyataan kebenaran data wajib dicentang.');
     }
 
     const uploads = app.dokumenUploads || {};
@@ -139,20 +169,30 @@ export function validateAdoptionApplication(app = {}) {
         const file = uploads?.[doc.key];
         const url = typeof file?.dataUrl === 'string' ? file.dataUrl : '';
         if (!url) {
-            errors.push(`Dokumen ${doc.label} wajib diunggah.`);
+            push('dokumenUploads', `Dokumen ${doc.label} wajib diunggah.`);
             continue;
         }
         if (!DATA_URL_PATTERN.test(url)) {
-            errors.push(`Format berkas ${doc.label} tidak valid (harus gambar JPG/PNG/WEBP atau PDF).`);
+            push('dokumenUploads', `Format berkas ${doc.label} tidak valid (harus gambar JPG/PNG/WEBP atau PDF).`);
             continue;
         }
         if (seen.has(url)) {
-            errors.push(`Berkas ${doc.label} sama dengan dokumen lain. Unggah berkas yang berbeda untuk setiap persyaratan.`);
+            push(
+                'dokumenUploads',
+                `Berkas ${doc.label} sama dengan dokumen lain. Unggah berkas yang berbeda untuk setiap persyaratan.`
+            );
         }
         seen.add(url);
     }
 
     return errors;
+}
+
+/**
+ * Mengembalikan array pesan kesalahan (kosong = valid).
+ */
+export function validateAdoptionApplication(app = {}) {
+    return getAdoptionValidationErrors(app).map((err) => err.message);
 }
 
 /**

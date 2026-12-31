@@ -402,9 +402,14 @@ function parseAgeRange(app) {
         const nums = pref.match(/\d+/);
         if (nums) return [0, Number(nums[0])];
     }
+    if (pref.includes('atas') || pref.includes('lebih dari')) {
+        const nums = pref.match(/\d+/);
+        if (nums) return [Number(nums[0]), 99];
+    }
     const nums = pref.match(/\d+/g) || [];
     if (nums.length >= 2) return [Number(nums[0]), Number(nums[1])];
-    if (nums.length === 1) return [0, Number(nums[0])];
+    // Preferensi satu angka (mis. "6 Tahun") berarti usia tepat 6 tahun.
+    if (nums.length === 1) return [Number(nums[0]), Number(nums[0])];
     return null;
 }
 
