@@ -901,48 +901,6 @@ Balas HANYA JSON murni tanpa markdown:
         setShowCotaForm(true);
     };
 
-    const handlePairChild = (cotaId, child) => {
-        const alreadyPairedOther = cotaApplications.find(
-            (a) => a.id !== cotaId && String(a.pairedChildId) === String(child.id)
-        );
-        if (alreadyPairedOther) {
-            showToast(`Anak ${child.nama} sudah dipasangkan dengan pengajuan ${alreadyPairedOther.namaLengkap || alreadyPairedOther.id}.`, 'error');
-            return;
-        }
-        if (!window.confirm(`Pasangkan ${child.nama} dengan pengajuan ini? Anak yang sudah dipilih tidak dapat dipasangkan ke keluarga lain.`)) return;
-
-        const updated = cotaApplications.map((a) =>
-            a.id === cotaId
-                ? {
-                    ...a,
-                    pairedChildId: child.id,
-                    pairedChildName: child.nama,
-                    pairedAt: new Date().toISOString()
-                }
-                : a
-        );
-        setCotaApplications(updated);
-        try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
-            window.dispatchEvent(new Event('assholihin-data-updated'));
-        } catch {
-            // ignore
-        }
-        setSelectedCotaForAI((prev) =>
-            prev && prev.id === cotaId
-                ? { ...prev, pairedChildId: child.id, pairedChildName: child.nama, pairedAt: new Date().toISOString() }
-                : prev
-        );
-        logHistory({
-            entity: 'adopsi',
-            action: 'ubah',
-            entityId: cotaId,
-            summary: `Memasangkan anak ${child.nama} dengan pengajuan ${cotaId}`,
-            actor: adminUser?.name || 'Admin'
-        });
-        showToast(`${child.nama} berhasil dipasangkan dengan pengajuan ini.`);
-    };
-
     const handleDeleteCota = (appId) => {
         const beforeApp = cotaApplications.find((item) => String(item.id) === String(appId)) || null;
         const updated = cotaApplications.filter((item) => item.id !== appId);
@@ -3766,51 +3724,6 @@ Balas HANYA JSON murni tanpa markdown:
                     {/* ==================================================================== */}
                     {activeMenu === 'anak' && (
                         <div className="space-y-6">
-                            {/* AI Summary Header Cards */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-card">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-primary block">
-                                        Layak Adopsi Resmi (PP 54/2007)
-                                    </span>
-                                    <div className="text-2xl font-bold text-slate-900 mt-1">
-                                        {anakList.filter((a) => evaluateChildAdoptionAI(a).score >= 75).length} Anak
-                                    </div>
-                                    <p className="text-xs text-slate-500 mt-1">
-                                        Yatim piatu tanpa wali kerabat & dokumen Dinsos lengkap.
-                                    </p>
-                                </div>
-
-                                <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-card">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-amber-700 block">
-                                        Rekomendasi Orang Tua Asuh (Foster)
-                                    </span>
-                                    <div className="text-2xl font-bold text-slate-900 mt-1">
-                                        {
-                                            anakList.filter((a) => {
-                                                const sc = evaluateChildAdoptionAI(a).score;
-                                                return sc >= 45 && sc < 75;
-                                            }).length
-                                        }{' '}
-                                        Anak
-                                    </div>
-                                    <p className="text-xs text-slate-500 mt-1">
-                                        Masih memiliki wali kandung dhuafa / fokus beasiswa SPP.
-                                    </p>
-                                </div>
-
-                                <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-card">
-                                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-                                        Fokus Pembinaan Asrama
-                                    </span>
-                                    <div className="text-2xl font-bold text-slate-900 mt-1">
-                                        {anakList.filter((a) => evaluateChildAdoptionAI(a).score < 45).length} Anak
-                                    </div>
-                                    <p className="text-xs text-slate-500 mt-1">
-                                        Usia remaja mandiri atau dokumen belum memenuhi syarat adopsi.
-                                    </p>
-                                </div>
-                            </div>
-
                             {/* AI Detailed Investigation Panel (If a child is selected) */}
                             {selectedAnakForAI && (() => {
                                 const fallback = evaluateChildAdoptionAI(selectedAnakForAI);
@@ -4054,20 +3967,13 @@ Balas HANYA JSON murni tanpa markdown:
                                                                         const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
                                                                         const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
                                                                         const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                        const pairedWithCurrent = String(selectedCotaForAI.pairedChildId) === String(child.id);
-                                                                        const pairedOther = cotaApplications.find(
-                                                                            (a) => a.id !== selectedCotaForAI.id && String(a.pairedChildId) === String(child.id)
-                                                                        );
-                                                                        return { child, childAi, matchScore, pairedWithCurrent, pairedOther };
+                                                                        return { child, childAi, matchScore };
                                                                     })
                                                                     .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                    .map(({ child, childAi, matchScore, pairedWithCurrent, pairedOther }) => (
+                                                                    .map(({ child, childAi, matchScore }) => (
                                                                         <div
                                                                             key={child.id}
-                                                                            className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${pairedWithCurrent
-                                                                                ? 'bg-emerald-50 border-emerald-300'
-                                                                                : 'bg-white border-slate-200/80'
-                                                                                }`}
+                                                                            className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
                                                                         >
                                                                             <div>
                                                                                 <span className="font-bold text-slate-900">{child.nama}</span>
@@ -4075,28 +3981,9 @@ Balas HANYA JSON murni tanpa markdown:
                                                                                     {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
                                                                                 </span>
                                                                             </div>
-                                                                            <div className="flex items-center gap-2">
-                                                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                                    {matchScore}% Cocok
-                                                                                </span>
-                                                                                {pairedWithCurrent ? (
-                                                                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">
-                                                                                        Terpasang
-                                                                                    </span>
-                                                                                ) : pairedOther ? (
-                                                                                    <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-600 text-[11px] font-semibold">
-                                                                                        Sudah Dipilih
-                                                                                    </span>
-                                                                                ) : (
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => handlePairChild(selectedCotaForAI.id, child)}
-                                                                                        className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary-hover text-white text-[11px] font-semibold transition-colors"
-                                                                                    >
-                                                                                        Pasangkan Anak
-                                                                                    </button>
-                                                                                )}
-                                                                            </div>
+                                                                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                                {matchScore}% Cocok
+                                                                            </span>
                                                                         </div>
                                                                     ))}
                                                             </div>
@@ -4118,10 +4005,10 @@ Balas HANYA JSON murni tanpa markdown:
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                                     <div>
                                         <h2 className="text-lg font-bold text-slate-900">
-                                            Data Anak Asuh & Sistem AI Penyelidikan Kelayakan Adopsi
+                                            Data Anak Asuh
                                         </h2>
                                         <p className="text-xs text-slate-500 mt-0.5">
-                                            Klik tombol <strong>&ldquo;Cek AI Adopsi&rdquo;</strong> pada baris anak untuk melihat hasil penyelidikan latar belakang & rekomendasi hukum.
+                                            Daftar lengkap data anak binaan Panti Asuhan As-Sholihin.
                                         </p>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2">
@@ -4764,20 +4651,13 @@ Balas HANYA JSON murni tanpa markdown:
                                                                     const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
                                                                     const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
                                                                     const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                    const pairedWithCurrent = String(selectedCotaForAI.pairedChildId) === String(child.id);
-                                                                    const pairedOther = cotaApplications.find(
-                                                                        (a) => a.id !== selectedCotaForAI.id && String(a.pairedChildId) === String(child.id)
-                                                                    );
-                                                                    return { child, childAi, matchScore, pairedWithCurrent, pairedOther };
+                                                                    return { child, childAi, matchScore };
                                                                 })
                                                                 .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                .map(({ child, childAi, matchScore, pairedWithCurrent, pairedOther }) => (
+                                                                .map(({ child, childAi, matchScore }) => (
                                                                     <div
                                                                         key={child.id}
-                                                                        className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 text-xs ${pairedWithCurrent
-                                                                            ? 'bg-emerald-50 border-emerald-300'
-                                                                            : 'bg-white border-slate-200/80'
-                                                                            }`}
+                                                                        className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
                                                                     >
                                                                         <div>
                                                                             <span className="font-bold text-slate-900">{child.nama}</span>
@@ -4785,28 +4665,9 @@ Balas HANYA JSON murni tanpa markdown:
                                                                                 {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
                                                                             </span>
                                                                         </div>
-                                                                        <div className="flex items-center gap-2">
-                                                                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                                {matchScore}% Cocok
-                                                                            </span>
-                                                                            {pairedWithCurrent ? (
-                                                                                <span className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">
-                                                                                    Terpasang
-                                                                                </span>
-                                                                            ) : pairedOther ? (
-                                                                                <span className="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-600 text-[11px] font-semibold">
-                                                                                    Sudah Dipilih
-                                                                                </span>
-                                                                            ) : (
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => handlePairChild(selectedCotaForAI.id, child)}
-                                                                                    className="px-2.5 py-1 rounded-lg bg-primary hover:bg-primary-hover text-white text-[11px] font-semibold transition-colors"
-                                                                                >
-                                                                                    Pasangkan Anak
-                                                                                </button>
-                                                                            )}
-                                                                        </div>
+                                                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                                                            {matchScore}% Cocok
+                                                                        </span>
                                                                     </div>
                                                                 ))}
                                                         </div>
