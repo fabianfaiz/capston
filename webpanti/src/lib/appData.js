@@ -543,53 +543,7 @@ export const DEFAULT_ANAK_ASUH = [
     }
 ];
 
-export const DEFAULT_KAS_TRANSACTIONS = [
-    {
-        id: 'KAS-20261101-01',
-        tanggal: '05 Nov 2026',
-        jenis: 'MASUK',
-        kategori: 'Dana Infaq & Sedekah',
-        uraian: 'Penerimaan Donasi QRIS & Virtual Account Mingguan',
-        nominal: 12500000,
-        pj: 'Administrator Yayasan'
-    },
-    {
-        id: 'KAS-20261102-02',
-        tanggal: '06 Nov 2026',
-        jenis: 'KELUAR',
-        kategori: 'Pangan & Gizi Asrama',
-        uraian: 'Belanja Beras 250 Kg, Telur, Sayur & Lauk Pauk Santri Mukim',
-        nominal: 4850000,
-        pj: 'Logistik Asrama'
-    },
-    {
-        id: 'KAS-20261103-03',
-        tanggal: '07 Nov 2026',
-        jenis: 'KELUAR',
-        kategori: 'Beasiswa & Pendidikan',
-        uraian: 'Pembayaran SPP, Buku Paket & Seragam 15 Santri SMP/SMA',
-        nominal: 5200000,
-        pj: 'Bidang Pendidikan'
-    },
-    {
-        id: 'KAS-20261104-04',
-        tanggal: '08 Nov 2026',
-        jenis: 'MASUK',
-        kategori: 'Dana Zakat Maal',
-        uraian: 'Setoran Zakat Penghasilan Donatur Tetap Bulan November',
-        nominal: 8500000,
-        pj: 'Administrator Yayasan'
-    },
-    {
-        id: 'KAS-20261105-05',
-        tanggal: '08 Nov 2026',
-        jenis: 'KELUAR',
-        kategori: 'Operasional & Utilitas Asrama',
-        uraian: 'Tagihan Listrik PLN, Air Bersih, Internet & Kebersihan Asrama',
-        nominal: 2150000,
-        pj: 'Kepala Asrama'
-    }
-];
+export const DEFAULT_KAS_TRANSACTIONS = [];
 
 export const DEFAULT_GALLERY_ITEMS = [
     {
@@ -659,61 +613,40 @@ export const DEFAULT_CAMPAIGNS = [
         category: 'Pendidikan',
         title: 'Beasiswa SPP & Seragam Sekolah Santri',
         description: 'Menjamin biaya SPP, buku & perlengkapan sekolah SD hingga SMA.',
-        collected: 18450000,
+        collected: 0,
         target: 25000000,
-        donors: 142
+        donors: 0
     },
     {
         id: 'pangan',
         category: 'Pangan & Gizi',
         title: 'Beras, Lauk Bergizi & Vitamin Harian',
         description: 'Kebutuhan makan sehat 3x sehari bagi seluruh anak asuh mukim.',
-        collected: 12800000,
+        collected: 0,
         target: 15000000,
-        donors: 98
+        donors: 0
     },
     {
         id: 'wakaf',
         category: 'Sarana Asrama',
         title: 'Pemeliharaan Kamar & Ruang Belajar',
         description: 'Perbaikan fasilitas tidur, lemari belajar, dan sanitasi asrama.',
-        collected: 34200000,
+        collected: 0,
         target: 50000000,
-        donors: 215
+        donors: 0
     },
     {
         id: 'santunan',
         category: 'Sosial Yatim',
         title: 'Santunan Yatim Non-Mukim & Dhuafa',
         description: 'Paket sembako & uang saku pendidikan yatim sekitar Candimulyo.',
-        collected: 9250000,
+        collected: 0,
         target: 12000000,
-        donors: 76
+        donors: 0
     }
 ];
 
-export const SAMPLE_DONATIONS = [
-    {
-        id: 'ORD-20261031-091',
-        donorName: 'H. Ahmad Syarifuddin',
-        email: 'donatur@panti.com',
-        date: '31 Okt 2026',
-        program: 'Beasiswa SPP & Pendidikan Santri Yatim',
-        amount: 250000,
-        method: 'QRIS Nasional',
-        status: 'Berhasil'
-    },
-    {
-        id: 'ORD-20261015-044',
-        donorName: 'Bpk. Hendra Wijaya',
-        email: 'hendra@gmail.com',
-        date: '15 Okt 2026',
-        program: 'Pemenuhan Pangan & Gizi Asrama',
-        amount: 100000,
-        method: 'BSI Virtual Account',
-        status: 'Berhasil'
-    }
-];
+export const SAMPLE_DONATIONS = [];
 
 // ---------------------------------------------------------------------------
 // Helper baca data dari localStorage (sumber yang sama dengan Dashboard Admin)

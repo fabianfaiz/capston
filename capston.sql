@@ -197,7 +197,7 @@ CREATE TABLE `kas` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `kas` (`id_kas`, `nama_kas`, `saldo`) VALUES
-(1, 'Kas Utama Panti Asuhan As-Sholihin', 84620000.00);
+(1, 'Kas Utama Panti Asuhan As-Sholihin', 0.00);
 
 DROP TABLE IF EXISTS `kategori_transaksi`;
 CREATE TABLE `kategori_transaksi` (
@@ -305,12 +305,6 @@ CREATE TABLE `donasi` (
   CONSTRAINT `fk_donasi_donatur` FOREIGN KEY (`id_donatur`) REFERENCES `donatur` (`id_donatur`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT INTO `donasi` (`id_donasi`, `order_id`, `type_donasi`, `id_donatur`, `program_donasi`, `bulan`, `tahun`, `jumlah`, `status_pembayaran`, `payment_method`, `tanggal_catat`, `created_at`) VALUES
-(1, 'INV-AS-20261001', 'DONATUR_TETAP', 1, 'Beasiswa SPP & Pendidikan Santri Yatim', 10, 2026, 250000.00, 'success', 'QRIS', '2026-10-28', NOW() - INTERVAL 2 HOUR),
-(2, 'INV-AS-20261002', 'DONATUR_TETAP', 2, 'Pemenuhan Pangan & Gizi Asrama', 10, 2026, 500000.00, 'success', 'BSI_VA', '2026-10-29', NOW() - INTERVAL 5 HOUR),
-(3, 'INV-AS-20261003', 'DONATUR_TETAP', 3, 'Zakat Maal / Zakat Penghasilan', 10, 2026, 1250000.00, 'success', 'MANDIRI_VA', '2026-10-30', NOW() - INTERVAL 1 DAY),
-(4, 'INV-AS-20261004', 'DONATUR_TETAP', 4, 'Wakaf Pemeliharaan Asrama', 10, 2026, 2000000.00, 'success', 'BRI_VA', '2026-10-31', NOW() - INTERVAL 2 DAY);
-
 -- ----------------------------------------------------------------------------
 -- 10. TABEL TRANSAKSI KAS (Buku Besar Transparansi PSAK 109)
 -- ----------------------------------------------------------------------------
@@ -334,18 +328,6 @@ CREATE TABLE `transaksi_kas` (
   CONSTRAINT `fk_transaksi_kas` FOREIGN KEY (`id_kas`) REFERENCES `kas` (`id_kas`),
   CONSTRAINT `fk_transaksi_kategori` FOREIGN KEY (`id_kategori`) REFERENCES `kategori_transaksi` (`id_kategori`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-INSERT INTO `transaksi_kas` (`id_kas`, `id_kategori`, `id_donasi`, `jenis_transaksi`, `nominal`, `tanggal`, `keterangan`) VALUES
-(1, 1, NULL, 'MASUK', 18500000.00, '2026-01-15', 'Rekapitulasi Infaq & Donasi Januari 2026'),
-(1, 2, NULL, 'KELUAR', 14200000.00, '2026-01-28', 'Belanja Beras, Lauk Pauk & Operasional Asrama Januari'),
-(1, 1, NULL, 'MASUK', 21400000.00, '2026-02-15', 'Rekapitulasi Infaq & Kafalah Februari 2026'),
-(1, 3, NULL, 'KELUAR', 16800000.00, '2026-02-27', 'Pembayaran SPP, Buku & Seragam Sekolah Santri'),
-(1, 6, NULL, 'MASUK', 26800000.00, '2026-03-20', 'Penerimaan Zakat Fitrah, Zakat Maal & Santunan Ramadhan'),
-(1, 5, NULL, 'KELUAR', 19500000.00, '2026-03-29', 'Penyaluran Paket Sembako Yatim & Buka Puasa Asrama'),
-(1, 1, 1, 'MASUK', 250000.00, '2026-10-28', 'Donasi QRIS - Beasiswa SPP & Pendidikan Santri Yatim'),
-(1, 1, 2, 'MASUK', 500000.00, '2026-10-29', 'Donasi BSI VA - Pemenuhan Pangan & Gizi Asrama'),
-(1, 6, 3, 'MASUK', 1250000.00, '2026-10-30', 'Zakat Penghasilan - Bapak Hendra Wijaya'),
-(1, 1, 4, 'MASUK', 2000000.00, '2026-10-31', 'Wakaf Pemeliharaan Asrama - Keluarga Alm. H. Sulaiman');
 
 -- ----------------------------------------------------------------------------
 -- 11. TABEL FOTO KEGIATAN (Galeri Dokumentasi Asrama - 6 Foto Berbeda)
@@ -422,10 +404,10 @@ CREATE TABLE `program_donasi` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO `program_donasi` (`id_program`, `title`, `category`, `description`, `target`, `base_collected`, `base_donors`, `status`) VALUES
-('prog-1', 'Beasiswa SPP & Seragam Sekolah Santri', 'Pendidikan', 'Menjamin biaya SPP, buku & perlengkapan sekolah SD hingga SMA.', 25000000, 18500000, 142, 'AKTIF'),
-('prog-2', 'Beras, Lauk Bergizi & Vitamin Harian', 'Pangan & Gizi', 'Kebutuhan makan sehat 3x sehari bagi seluruh anak asuh mukim.', 15000000, 12800000, 98, 'AKTIF'),
-('prog-3', 'Pemeliharaan Kamar & Ruang Belajar', 'Sarana Asrama', 'Perbaikan fasilitas tidur, lemari belajar, dan sanitasi asrama.', 40000000, 29400000, 215, 'AKTIF'),
-('prog-4', 'Santunan Yatim Non-Mukim & Dhuafa', 'Sosial Yatim', 'Paket sembako & uang saku pendidikan yatim sekitar Candimulyo.', 12000000, 9200000, 76, 'AKTIF');
+('prog-1', 'Beasiswa SPP & Seragam Sekolah Santri', 'Pendidikan', 'Menjamin biaya SPP, buku & perlengkapan sekolah SD hingga SMA.', 25000000, 0, 0, 'AKTIF'),
+('prog-2', 'Beras, Lauk Bergizi & Vitamin Harian', 'Pangan & Gizi', 'Kebutuhan makan sehat 3x sehari bagi seluruh anak asuh mukim.', 15000000, 0, 0, 'AKTIF'),
+('prog-3', 'Pemeliharaan Kamar & Ruang Belajar', 'Sarana Asrama', 'Perbaikan fasilitas tidur, lemari belajar, dan sanitasi asrama.', 40000000, 0, 0, 'AKTIF'),
+('prog-4', 'Santunan Yatim Non-Mukim & Dhuafa', 'Sosial Yatim', 'Paket sembako & uang saku pendidikan yatim sekitar Candimulyo.', 12000000, 0, 0, 'AKTIF');
 
 DROP TABLE IF EXISTS `pengajuan_adopsi`;
 CREATE TABLE `pengajuan_adopsi` (
