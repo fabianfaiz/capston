@@ -27,7 +27,9 @@ import {
     KeyIcon,
     CameraIcon,
     TrashIcon,
-    XCircleIcon
+    XCircleIcon,
+    EyeIcon,
+    EyeSlashIcon
 } from '@heroicons/react/24/outline';
 
 // Durasi waktu tunggu pembayaran sesuai standar Payment Gateway (15 menit = 900.000 ms)
@@ -82,6 +84,9 @@ export default function DonorPortal() {
     const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
     const [authError, setAuthError] = useState('');
     const [authSuccess, setAuthSuccess] = useState('');
+    const [showLoginPassword, setShowLoginPassword] = useState(false);
+    const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+    const [showRegisterConfirmPassword, setShowRegisterConfirmPassword] = useState(false);
 
     // Form State Login
     const [loginData, setLoginData] = useState({
@@ -771,16 +776,31 @@ export default function DonorPortal() {
                                                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                                                     Kata Sandi (Password)
                                                 </label>
-                                                <input
-                                                    type="password"
-                                                    required
-                                                    value={loginData.password}
-                                                    onChange={(e) =>
-                                                        setLoginData({ ...loginData, password: e.target.value })
-                                                    }
-                                                    placeholder="Masukkan kata sandi Anda"
-                                                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                />
+                                                <div className="relative">
+                                                    <input
+                                                        type={showLoginPassword ? 'text' : 'password'}
+                                                        required
+                                                        value={loginData.password}
+                                                        onChange={(e) =>
+                                                            setLoginData({ ...loginData, password: e.target.value })
+                                                        }
+                                                        placeholder="Masukkan kata sandi Anda"
+                                                        className="w-full pl-3.5 pr-11 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setShowLoginPassword((v) => !v)}
+                                                        aria-label={showLoginPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                        title={showLoginPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                                                    >
+                                                        {showLoginPassword ? (
+                                                            <EyeSlashIcon className="w-4 h-4" />
+                                                        ) : (
+                                                            <EyeIcon className="w-4 h-4" />
+                                                        )}
+                                                    </button>
+                                                </div>
                                             </div>
 
                                             <button
@@ -873,39 +893,69 @@ export default function DonorPortal() {
                                                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                                                         Buat Kata Sandi
                                                     </label>
-                                                    <input
-                                                        type="password"
-                                                        required
-                                                        minLength={6}
-                                                        value={registerData.password}
-                                                        onChange={(e) =>
-                                                            setRegisterData({
-                                                                ...registerData,
-                                                                password: e.target.value
-                                                            })
-                                                        }
-                                                        placeholder="Minimal 6 karakter"
-                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                    />
+                                                    <div className="relative">
+                                                        <input
+                                                            type={showRegisterPassword ? 'text' : 'password'}
+                                                            required
+                                                            minLength={6}
+                                                            value={registerData.password}
+                                                            onChange={(e) =>
+                                                                setRegisterData({
+                                                                    ...registerData,
+                                                                    password: e.target.value
+                                                                })
+                                                            }
+                                                            placeholder="Minimal 6 karakter"
+                                                            className="w-full pl-3.5 pr-11 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowRegisterPassword((v) => !v)}
+                                                            aria-label={showRegisterPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                            title={showRegisterPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                                                        >
+                                                            {showRegisterPassword ? (
+                                                                <EyeSlashIcon className="w-4 h-4" />
+                                                            ) : (
+                                                                <EyeIcon className="w-4 h-4" />
+                                                            )}
+                                                        </button>
+                                                    </div>
                                                 </div>
                                                 <div>
                                                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                                                         Ulangi Kata Sandi
                                                     </label>
-                                                    <input
-                                                        type="password"
-                                                        required
-                                                        minLength={6}
-                                                        value={registerData.confirmPassword}
-                                                        onChange={(e) =>
-                                                            setRegisterData({
-                                                                ...registerData,
-                                                                confirmPassword: e.target.value
-                                                            })
-                                                        }
-                                                        placeholder="Ketik ulang sandi"
-                                                        className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
-                                                    />
+                                                    <div className="relative">
+                                                        <input
+                                                            type={showRegisterConfirmPassword ? 'text' : 'password'}
+                                                            required
+                                                            minLength={6}
+                                                            value={registerData.confirmPassword}
+                                                            onChange={(e) =>
+                                                                setRegisterData({
+                                                                    ...registerData,
+                                                                    confirmPassword: e.target.value
+                                                                })
+                                                            }
+                                                            placeholder="Ketik ulang sandi"
+                                                            className="w-full pl-3.5 pr-11 py-2.5 rounded-lg border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-primary"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setShowRegisterConfirmPassword((v) => !v)}
+                                                            aria-label={showRegisterConfirmPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                            title={showRegisterConfirmPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                                                        >
+                                                            {showRegisterConfirmPassword ? (
+                                                                <EyeSlashIcon className="w-4 h-4" />
+                                                            ) : (
+                                                                <EyeIcon className="w-4 h-4" />
+                                                            )}
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
 
