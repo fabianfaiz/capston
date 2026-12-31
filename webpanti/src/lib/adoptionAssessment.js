@@ -156,9 +156,9 @@ export function evaluateChildAdoptionAI(child = {}) {
  *   - Tempat tinggal              4%
  *   - Pekerjaan                   3%
  *
- * Ambang keputusan: skor >= 75% => DITERIMA, skor < 75% => DITOLAK.
+ * Ambang keputusan: skor > 75% => DITERIMA, skor <= 75% => DITOLAK.
  * Syarat kritis (usia & status pernikahan) bersifat mutlak: jika salah satu
- * gagal, skor maksimum = 40% sehingga tidak mungkin mencapai ambang 75%.
+ * gagal, skor maksimum = 40% sehingga tidak mungkin melewati ambang 75%.
  * Dokumen dihitung hanya dari berkas unik (duplikat tidak dihitung).
  * Keputusan dihitung ulang di server (lihat api/adoption.js) dan tidak dapat
  * dimanipulasi dari sisi klien.
@@ -339,14 +339,14 @@ export function evaluateCotaApplication(app = {}) {
     ];
 
     const score = Math.max(0, Math.min(100, criteria.reduce((total, c) => total + c.earned, 0)));
-    const accepted = score >= ADOPTION_ELIGIBLE_THRESHOLD;
+    const accepted = score > ADOPTION_ELIGIBLE_THRESHOLD;
     const decision = accepted ? 'DITERIMA' : 'DITOLAK';
     const verdict = accepted
         ? 'LOLOS PRA-SKRINING — LAYAK LANJUT VERIFIKASI'
-        : 'DITOLAK PRA-SKRINING — BELUM MEMENUHI 75%';
+        : 'DITOLAK PRA-SKRINING — HARUS DI ATAS 75%';
     const summary = accepted
-        ? `Skor kelayakan ${score}% telah mencapai ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan LOLOS PRA-SKRINING untuk tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.`
-        : `Skor kelayakan ${score}% masih di bawah ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITOLAK PRA-SKRINING secara otomatis.`;
+        ? `Skor kelayakan ${score}% telah melampaui ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan LOLOS PRA-SKRINING untuk tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.`
+        : `Skor kelayakan ${score}% belum melampaui ambang ${ADOPTION_ELIGIBLE_THRESHOLD}%. Pengajuan dinyatakan DITOLAK PRA-SKRINING secara otomatis.`;
 
     return {
         score,

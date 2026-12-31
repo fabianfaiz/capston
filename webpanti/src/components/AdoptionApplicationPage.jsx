@@ -30,8 +30,8 @@ import {
 import { logHistory } from '../lib/history';
 
 const STEPS = [
-    { id: 1, title: 'Preferensi Anak' },
-    { id: 2, title: 'Data Pemohon & Dokumen' }
+    { id: 1, title: 'Data Pemohon & Dokumen' },
+    { id: 2, title: 'Preferensi Anak' }
 ];
 
 // Pilihan usia calon orang tua angkat sesuai PP No. 54/2007 Pasal 13 (30–55 tahun).
@@ -254,13 +254,27 @@ function AdoptionForm() {
 
         load();
 
+        const syncAuth = () => {
+            const nextUid = getUserId(getSessionUser());
+            setUserId(nextUid);
+            setExistingApp(null);
+            setForceNew(false);
+            setStep(1);
+            setStepError('');
+            setFieldErrors({});
+            const fresh = makeInitialForm();
+            setForm(fresh);
+            formRef.current = fresh;
+        };
         const syncLocal = () => {
             if (!apiModeRef.current) loadFromLocal();
         };
+        window.addEventListener('assholihin-auth-change', syncAuth);
         window.addEventListener('storage', syncLocal);
         window.addEventListener('assholihin-data-updated', syncLocal);
         return () => {
             active = false;
+            window.removeEventListener('assholihin-auth-change', syncAuth);
             window.removeEventListener('storage', syncLocal);
             window.removeEventListener('assholihin-data-updated', syncLocal);
         };
@@ -268,21 +282,30 @@ function AdoptionForm() {
     }, []);
 
     const validateStep1 = () => {
-        const map = buildFieldErrors(formRef.current);
-        const stepMap = {};
-        for (const key of PREF_FIELDS) {
-            if (map[key]) stepMap[key] = map[key];
-        }
-        if (Object.keys(stepMap).length > 0) {
+        const errors = getAdoptionValidationErrors(formRef.current).filter(
+            (err) => !PREF_FIELDS.includes(err.field)
+        );
+        if (errors.length > 0) {
+            const stepMap = {};
+            for (const err of errors) {
+                if (!stepMap[err.field]) stepMap[err.field] = [];
+                stepMap[err.field].push(err.message);
+            }
             setFieldErrors((prev) => ({ ...prev, ...stepMap }));
-            const firstKey = PREF_FIELDS.find((k) => stepMap[k]);
-            setStepError(stepMap[firstKey][0]);
-            focusFirstError(firstKey);
+            const first = errors[0];
+            const suffix =
+                errors.length > 1
+                    ? ` (total ${errors.length} kolom perlu dilengkapi, lihat yang ditandai merah)`
+                    : '';
+            setStepError(`${first.message}${suffix}`);
+            focusFirstError(first.field);
             return false;
         }
         setFieldErrors((prev) => {
             const next = { ...prev };
-            for (const key of PREF_FIELDS) delete next[key];
+            for (const key of Object.keys(next)) {
+                if (!PREF_FIELDS.includes(key)) delete next[key];
+            }
             return next;
         });
         return true;
@@ -432,7 +455,7 @@ function AdoptionForm() {
             const prefix = errors.length > 1 ? ` (total ${errors.length} kesalahan, lihat kolom yang ditandai merah) ` : '';
             setStepError(`${first.message}${prefix}`);
 
-            if (PREF_FIELDS.includes(first.field)) {
+            if (!PREF_FIELDS.includes(first.field)) {
                 setStep(1);
             }
             focusFirstError(first.field);
@@ -539,9 +562,18 @@ function AdoptionForm() {
                         <ArrowLeftIcon className="w-4 h-4" />
                         <span>Kembali ke Beranda</span>
                     </Link>
-                    <span className="text-xs font-bold text-primary uppercase tracking-wider">
-                        Pengajuan Adopsi Online
-                    </span>
+                    <div className="flex items-center gap-3">
+                        <Link
+                            to="/panduan-adopsi"
+                            className="text-xs font-semibold text-primary hover:underline"
+                        >
+                            Panduan &amp; Syarat Adopsi
+                        </Link>
+                        <span className="hidden sm:inline text-xs font-bold text-slate-400">|</span>
+                        <span className="hidden sm:inline text-xs font-bold text-primary uppercase tracking-wider">
+                            Pengajuan Adopsi Online
+                        </span>
+                    </div>
                 </div>
             </header>
 
@@ -678,8 +710,8 @@ function AdoptionForm() {
                                 </div>
                             )}
 
-                            {/* STEP 1: PREFERENSI ANAK */}
-                            {step === 1 && (
+                            {/* STEP 2: PREFERENSI ANAK */}
+                            {step === 2 && (
                                 <div className="space-y-4">
                                     <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-xs text-emerald-900 leading-relaxed">
                                         Demi privasi dan perlindungan anak, pemohon cukup mengisi <strong>preferensi umum</strong>. Pencocokan dengan data asli anak dilakukan secara otomatis oleh tim admin setelah pengajuan dinilai.
@@ -758,8 +790,8 @@ function AdoptionForm() {
                                 </div>
                             )}
 
-                            {/* STEP 2: IDENTITAS PERWAKILAN ORANG TUA & DOKUMEN */}
-                            {step === 2 && (
+                            {/* STEP 1: IDENTITAS PERWAKILAN ORANG TUA & DOKUMEN */}
+                            {step === 1 && (
                                 <div className="space-y-5">
                                     <FormSection
                                         title="1. Identitas Calon Orang Tua Angkat"
@@ -1257,8 +1289,20 @@ function AdoptionForm() {
 
 export default function AdoptionApplicationPage() {
     const navigate = useNavigate();
+    const [sessionUid, setSessionUid] = useState(() => getUserId(getSessionUser()));
+
+    useEffect(() => {
+        const syncSession = () => setSessionUid(getUserId(getSessionUser()));
+        window.addEventListener('assholihin-auth-change', syncSession);
+        window.addEventListener('storage', syncSession);
+        return () => {
+            window.removeEventListener('assholihin-auth-change', syncSession);
+            window.removeEventListener('storage', syncSession);
+        };
+    }, []);
+
     if (!isDonorLoggedIn()) {
         return <AuthGateModal open onClose={() => navigate('/')} />;
     }
-    return <AdoptionForm />;
+    return <AdoptionForm key={sessionUid || 'guest'} />;
 }

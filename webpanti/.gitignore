@@ -86,6 +86,7 @@ out
 # Nuxt.js build / generate output
 .nuxt
 dist
+dist.zip
 
 # Gatsby files
 .cache/
@@ -94,6 +95,7 @@ dist
 
 # vuepress build output
 .vuepress/dist
+dist.zip
 
 # Serverless directories
 .serverless/

@@ -1350,7 +1350,22 @@ export default function DonorPortal() {
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                                                        {historyList.map((item) => {
+                                                        {historyList
+                                                            .filter((item) => {
+                                                                if (!authUser) return false;
+                                                                if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
+                                                                    return true;
+                                                                }
+                                                                if (item.userId) return false;
+                                                                const uEmail = String(authUser.email || '').trim().toLowerCase();
+                                                                const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
+                                                                const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
+                                                                const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
+                                                                if (uEmail && iEmail && uEmail === iEmail) return true;
+                                                                if (uWa && iWa && uWa === iWa) return true;
+                                                                return false;
+                                                            })
+                                                            .map((item) => {
                                                             const st = (item.status || '').toLowerCase();
                                                             const isPaid = st.includes('berhasil') || st.includes('settlement');
                                                             const isManual = isManualDonation(item);

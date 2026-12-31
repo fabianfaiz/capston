@@ -178,8 +178,17 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const createManualOrder = (methodLabel, methodType, extraMeta = {}) => {
         const orderId = extraMeta.orderId || makeOrderId('DONASI');
         const nowIso = new Date().toISOString();
+        const activeUserId = (() => {
+            try {
+                const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+                return u?.id || '';
+            } catch {
+                return '';
+            }
+        })();
         const metaObj = {
             order_id: orderId,
+            userId: activeUserId,
             mode: 'manual',
             payment_method: methodType === 'bank' ? 'TRANSFER BANK' : 'QRIS',
             method: methodLabel,
@@ -203,6 +212,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         const existing = readDonationHistory().find((d) => String(d.id) === String(orderId));
         const entry = {
             id: orderId,
+            userId: activeUserId,
             donorName,
             email: donorEmail,
             no_wa: formData.no_wa || '',
@@ -275,8 +285,17 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         const orderId = makeOrderId('DONASI');
         const nowIso = new Date().toISOString();
         const expiresAtIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        const activeUserId = (() => {
+            try {
+                const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+                return u?.id || '';
+            } catch {
+                return '';
+            }
+        })();
         const metaObj = {
             order_id: orderId,
+            userId: activeUserId,
             mode: 'gateway',
             customer_name: donorName,
             customer_email: donorEmail,
@@ -302,6 +321,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         upsertDonation(
             {
                 id: orderId,
+                userId: activeUserId,
                 donorName,
                 email: donorEmail,
                 no_wa: formData.no_wa || '',

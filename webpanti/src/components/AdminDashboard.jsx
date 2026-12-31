@@ -251,6 +251,7 @@ export default function AdminDashboard() {
     const [historySearch, setHistorySearch] = useState('');
 
     const [isSyncingMidtrans, setIsSyncingMidtrans] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -536,60 +537,66 @@ export default function AdminDashboard() {
 
     const handleSaveCota = async (e) => {
         e.preventDefault();
-        const beforeApp = editingCotaId
-            ? cotaApplications.find((item) => String(item.id) === String(editingCotaId)) || null
-            : null;
+        if (isSaving) return;
+        setIsSaving(true);
+        try {
+            const beforeApp = editingCotaId
+                ? cotaApplications.find((item) => String(item.id) === String(editingCotaId)) || null
+                : null;
 
-        const base = editingCotaId
-            ? { ...(beforeApp || {}), ...cotaForm, id: editingCotaId }
-            : { id: `COTA-${Date.now()}`, ...cotaForm, createdAt: new Date().toISOString() };
+            const base = editingCotaId
+                ? { ...(beforeApp || {}), ...cotaForm, id: editingCotaId }
+                : { id: `COTA-${Date.now()}`, ...cotaForm, createdAt: new Date().toISOString() };
 
-        const evaluation = evaluateCotaApplication(base);
-        let nextApp = {
-            ...base,
-            status: evaluation.decision,
-            autoScore: evaluation.score,
-            evaluatedAt: new Date().toISOString()
-        };
+            const evaluation = evaluateCotaApplication(base);
+            let nextApp = {
+                ...base,
+                status: evaluation.decision,
+                autoScore: evaluation.score,
+                evaluatedAt: new Date().toISOString()
+            };
 
-        if (adoptionApiModeRef.current) {
-            const res = await upsertAdoptionApplication(nextApp);
-            if (res.ok && res.data) {
-                nextApp = res.data;
-            } else if (!res.unavailable) {
-                showToast(res.error || 'Gagal menyimpan pengajuan ke server.');
-                return;
+            if (adoptionApiModeRef.current) {
+                const res = await upsertAdoptionApplication(nextApp);
+                if (res.ok && res.data) {
+                    nextApp = res.data;
+                } else if (!res.unavailable) {
+                    showToast(res.error || 'Gagal menyimpan pengajuan ke server.');
+                    return;
+                }
             }
-        }
 
-        const updated = editingCotaId
-            ? cotaApplications.map((item) => (String(item.id) === String(editingCotaId) ? nextApp : item))
-            : [nextApp, ...cotaApplications];
+            const updated = editingCotaId
+                ? cotaApplications.map((item) => (String(item.id) === String(editingCotaId) ? nextApp : item))
+                : [nextApp, ...cotaApplications];
 
-        setCotaApplications(updated);
-        if (!adoptionApiModeRef.current) {
-            try {
-                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
-            } catch {
-                // ignore
+            setCotaApplications(updated);
+            if (!adoptionApiModeRef.current) {
+                try {
+                    localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+                } catch {
+                    // ignore
+                }
             }
+            logHistory({
+                entity: 'adopsi',
+                action: editingCotaId ? 'ubah' : 'tambah',
+                entityId: nextApp.id,
+                summary: `${editingCotaId ? 'Mengubah' : 'Menambah'} pengajuan adopsi calon orang tua angkat a.n. ${nextApp.namaLengkap || '-'}`,
+                before: beforeApp ? stripAdoptionDocuments(beforeApp) : null,
+                after: stripAdoptionDocuments(nextApp),
+                actor: adminUser?.name || 'Admin'
+            });
+            showToast(
+                editingCotaId
+                    ? `Data pengajuan calon orang tua angkat diperbarui & keputusan dihitung ulang: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
+                    : `Pengajuan calon orang tua angkat baru ditambahkan: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
+            );
+            setShowCotaForm(false);
+            setEditingCotaId(null);
+        } finally {
+            setIsSaving(false);
         }
-        logHistory({
-            entity: 'adopsi',
-            action: editingCotaId ? 'ubah' : 'tambah',
-            entityId: nextApp.id,
-            summary: `${editingCotaId ? 'Mengubah' : 'Menambah'} pengajuan adopsi COTA a.n. ${nextApp.namaLengkap || '-'}`,
-            before: beforeApp ? stripAdoptionDocuments(beforeApp) : null,
-            after: stripAdoptionDocuments(nextApp),
-            actor: adminUser?.name || 'Admin'
-        });
-        showToast(
-            editingCotaId
-                ? `Data pengajuan COTA diperbarui & keputusan dihitung ulang: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
-                : `Pengajuan COTA baru ditambahkan: ${getDecisionLabel(evaluation.decision)} (${evaluation.score}%).`
-        );
-        setShowCotaForm(false);
-        setEditingCotaId(null);
     };
 
     const handleEditCota = (app) => {
@@ -610,6 +617,10 @@ export default function AdminDashboard() {
 
     const handleDeleteCota = async (appId) => {
         const beforeApp = cotaApplications.find((item) => String(item.id) === String(appId)) || null;
+        const nama = beforeApp?.namaLengkap || appId;
+        if (!window.confirm(`Yakin ingin menghapus pengajuan adopsi atas nama "${nama}"?\nData akan dihapus dari daftar aktif.`)) {
+            return;
+        }
         if (adoptionApiModeRef.current) {
             const res = await deleteAdoptionApplication(appId);
             if (!res.ok && !res.unavailable) {
@@ -636,7 +647,7 @@ export default function AdminDashboard() {
             after: null,
             actor: adminUser?.name || 'Admin'
         });
-        showToast('Data pengajuan COTA dihapus (riwayat tetap tersimpan).');
+        showToast('Pengajuan calon orang tua angkat berhasil dihapus (riwayat tetap tersimpan).');
     };
 
     // ========================================================================
@@ -1358,6 +1369,10 @@ export default function AdminDashboard() {
 
     const handleDeleteAnak = (id) => {
         const beforeAnak = anakList.find((a) => String(a.id) === String(id)) || null;
+        const nama = beforeAnak?.nama || 'data anak ini';
+        if (!window.confirm(`Yakin ingin menghapus data anak "${nama}"?\nData akan dihapus dari daftar aktif.`)) {
+            return;
+        }
         setAnakList((prev) => prev.filter((a) => a.id !== id));
         if (selectedAnakForAI?.id === id) setSelectedAnakForAI(null);
         logHistory({
@@ -1369,7 +1384,7 @@ export default function AdminDashboard() {
             after: null,
             actor: adminUser?.name || 'Admin'
         });
-        showToast('Data anak asuh telah dihapus (riwayat tersimpan di menu Riwayat Perubahan).');
+        showToast(`Data anak "${nama}" berhasil dihapus (riwayat tersimpan di menu Riwayat Perubahan).`);
     };
 
     // Sinkronisasi otomatis Riwayat Donatur (Berhasil) ke Buku Kas sebagai MASUK.
@@ -1526,6 +1541,10 @@ export default function AdminDashboard() {
             return;
         }
         const beforeKas = kasList.find((k) => k.id === id) || null;
+        const label = beforeKas?.uraian || beforeKas?.kategori || id;
+        if (!window.confirm(`Yakin ingin menghapus catatan kas "${label}"?\nPerubahan ini akan memengaruhi total saldo kas.`)) {
+            return;
+        }
         setKasList((prev) => prev.filter((k) => k.id !== id));
         logHistory({
             entity: 'kas',
@@ -1541,6 +1560,10 @@ export default function AdminDashboard() {
 
     const handleDeleteDonation = (orderId) => {
         const before = donationList.find((d) => String(d.id) === String(orderId)) || null;
+        const donorLabel = before?.donorName || orderId;
+        if (!window.confirm(`Yakin ingin menghapus transaksi donasi atas nama "${donorLabel}"?\nCatatan kas otomatis terkait juga akan ikut dihapus.`)) {
+            return;
+        }
         const { removed } = removeDonation(orderId, { log: true, actor: adminUser?.name || 'Admin' });
         try {
             localStorage.removeItem(`donasi_meta_${orderId}`);
@@ -1820,6 +1843,10 @@ export default function AdminDashboard() {
 
     const handleDeleteGallery = (id) => {
         const beforeGallery = galleryList.find((g) => g.id === id) || null;
+        const judul = beforeGallery?.title || 'postingan galeri ini';
+        if (!window.confirm(`Yakin ingin menghapus foto/postingan "${judul}" dari galeri?`)) {
+            return;
+        }
         setGalleryList((prev) => prev.filter((g) => g.id !== id));
         logHistory({
             entity: 'galeri',
@@ -1966,6 +1993,10 @@ export default function AdminDashboard() {
             return;
         }
         const before = programList.find((p) => String(p.id) === String(id)) || null;
+        const judul = before?.title || 'program ini';
+        if (!window.confirm(`Yakin ingin menghapus program donasi "${judul}" dari halaman publik?`)) {
+            return;
+        }
         setProgramList((prev) => prev.filter((p) => String(p.id) !== String(id)));
         logHistory({
             entity: 'program',
@@ -3799,13 +3830,28 @@ export default function AdminDashboard() {
                                                 </label>
                                                 <input
                                                     type="number"
-                                                    min="1"
-                                                    max="22"
+                                                    min="0"
+                                                    max="25"
                                                     required
                                                     value={anakForm.usia}
                                                     onChange={(e) => setAnakForm({ ...anakForm, usia: e.target.value })}
                                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                                 />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Status Tempat Tinggal (Mukim / Non-Mukim)
+                                                </label>
+                                                <select
+                                                    value={anakForm.statusMukim}
+                                                    onChange={(e) =>
+                                                        setAnakForm({ ...anakForm, statusMukim: e.target.value })
+                                                    }
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                >
+                                                    <option value="Mukim Asrama">Mukim (Tinggal di Asrama)</option>
+                                                    <option value="Keluarga">Non-Mukim (Tinggal Bersama Keluarga)</option>
+                                                </select>
                                             </div>
                                             <div>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -3825,10 +3871,10 @@ export default function AdminDashboard() {
                                                 </select>
                                             </div>
 
-                                            {/* Parameter Analisis Kelayakan (Non-AI) */}
+                                            {/* Informasi Tambahan Kelayakan */}
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter Sistem] Status Wali / Keluarga
+                                                    Kondisi Orang Tua / Wali Saat Ini
                                                 </label>
                                                 <select
                                                     value={anakForm.statusWali}
@@ -3846,7 +3892,7 @@ export default function AdminDashboard() {
 
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter Sistem] Dokumen Hukum Adopsi
+                                                    Kelengkapan Surat (Akta / KK / Dinsos)
                                                 </label>
                                                 <select
                                                     value={anakForm.dokumenHukum}
@@ -3863,7 +3909,7 @@ export default function AdminDashboard() {
 
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter Sistem] Asesmen Psikologis
+                                                    Kondisi Emosional &amp; Kesiapan Anak
                                                 </label>
                                                 <select
                                                     value={anakForm.kondisiPsikologis}
@@ -3897,7 +3943,7 @@ export default function AdminDashboard() {
 
                                         <div>
                                             <label className="block text-xs font-semibold text-primary mb-1">
-                                                [Parameter Sistem] Kronologi &amp; Latar Belakang Keluarga Anak
+                                                Cerita Singkat &amp; Latar Belakang Anak
                                             </label>
                                             <textarea
                                                 rows="2"
@@ -3919,8 +3965,12 @@ export default function AdminDashboard() {
                                             >
                                                 Batal
                                             </button>
-                                            <button type="submit" className="btn-primary text-xs py-2 px-4">
-                                                Simpan Data Anak
+                                            <button
+                                                type="submit"
+                                                disabled={isSaving}
+                                                className="btn-primary text-xs py-2 px-4 disabled:opacity-60 disabled:cursor-not-allowed"
+                                            >
+                                                {isSaving ? 'Menyimpan...' : 'Simpan Data Anak'}
                                             </button>
                                         </div>
                                     </form>
@@ -3982,16 +4032,18 @@ export default function AdminDashboard() {
                                                         <button
                                                             type="button"
                                                             onClick={() => handleEditAnak(anak)}
-                                                            className="text-slate-500 hover:text-primary p-1"
+                                                            className="text-slate-500 hover:text-primary hover:bg-emerald-50 rounded-lg p-2 transition-colors"
                                                             title="Edit"
+                                                            aria-label={`Edit data ${anak.nama}`}
                                                         >
                                                             <PencilSquareIcon className="w-4 h-4 inline" />
                                                         </button>
                                                         <button
                                                             type="button"
                                                             onClick={() => handleDeleteAnak(anak.id)}
-                                                            className="text-slate-400 hover:text-red-600 p-1"
+                                                            className="text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg p-2 transition-colors"
                                                             title="Hapus"
+                                                            aria-label={`Hapus data ${anak.nama}`}
                                                         >
                                                             <TrashIcon className="w-4 h-4 inline" />
                                                         </button>

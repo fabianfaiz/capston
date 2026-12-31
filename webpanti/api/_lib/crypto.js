@@ -4,10 +4,13 @@ import crypto from 'node:crypto';
 // Set ADOPTION_DATA_KEY di environment Vercel. Bila tidak ada, kunci diturunkan
 // dari DB_PASSWORD (fallback lokal) agar data tetap terenkripsi.
 function getKey() {
-    const secret =
-        process.env.ADOPTION_DATA_KEY ||
-        process.env.DB_PASSWORD ||
-        'assholihin-adoption-local-dev-key';
+    const secret = process.env.ADOPTION_DATA_KEY || process.env.DB_PASSWORD;
+    if (!secret) {
+        if (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') {
+            throw new Error('ADOPTION_DATA_KEY atau DB_PASSWORD wajib diset di environment produksi.');
+        }
+        return crypto.createHash('sha256').update('assholihin-adoption-local-dev-key').digest();
+    }
     return crypto.createHash('sha256').update(String(secret)).digest();
 }
 

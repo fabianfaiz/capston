@@ -168,18 +168,15 @@ function LandingPage() {
                                     Ajukan Permohonan Adopsi Anak Secara Resmi
                                 </h2>
                                 <p className="text-xs sm:text-sm text-slate-600 max-w-xl leading-relaxed">
-                                    Lengkapi formulir pengajuan adopsi online sesuai ketentuan PP No. 54 Tahun 2007. Tim kami akan meninjau kelayakan dan menghubungi Anda melalui WhatsApp.
+                                    Pelajari syarat hukum, kelengkapan dokumen, dan alur resmi sesuai PP No. 54 Tahun 2007 sebelum mengisi formulir pengajuan adopsi online.
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => {
-                                    if (isDonorLoggedIn()) navigate('/pengajuan-adopsi');
-                                    else setShowAuthGate(true);
-                                }}
+                                onClick={() => navigate('/panduan-adopsi')}
                                 className="btn-primary text-sm py-3 px-6 shrink-0 whitespace-nowrap"
                             >
-                                Ajukan Adopsi Sekarang
+                                Lihat Panduan &amp; Ajukan
                             </button>
                         </div>
                     </div>
