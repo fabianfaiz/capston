@@ -627,15 +627,30 @@ Berikan asesmen objektif, akurat secara hukum pengangkatan anak di Indonesia. Ba
         setTimeout(() => setToastMessage(''), 4000);
     };
 
-    // Rubrik kelayakan COTA: total bobot 100%, tanpa nilai dasar +50 & tanpa minus.
-    // Usia ideal 30, pernikahan >= 5 tahun 30, penghasilan mampu 20, dokumen lengkap 20.
+    // Rubrik kelayakan COTA bertingkat: total bobot 100%, tanpa nilai dasar +50 & tanpa minus.
+    // Usia maks 30, pernikahan maks 30, penghasilan maks 20, dokumen maks 20.
     const evaluateCotaCompatibility = (app) => {
         let score = 0;
+
+        // 1. Usia Pemohon (maks. 30%)
         const age = Number(app.usia || 30);
         if (age >= 30 && age <= 55) score += 30;
-        if ((app.statusNikah || '').includes('>= 5')) score += 30;
-        if ((app.penghasilan || '').includes('7.500') || (app.penghasilan || '').includes('> Rp 15')) score += 20;
-        if ((app.kesiapanDokumen || '').includes('Lengkap')) score += 20;
+        else if ((age >= 25 && age <= 29) || (age >= 56 && age <= 60)) score += 15;
+
+        // 2. Status Pernikahan (maks. 30%)
+        const nikah = String(app.statusNikah || '');
+        if (nikah.includes('>= 5')) score += 30;
+        else if (nikah.toLowerCase().includes('menikah')) score += 15;
+
+        // 3. Penghasilan Bulanan (maks. 20%)
+        const gaji = String(app.penghasilan || '');
+        if (gaji.includes('7.500') || gaji.includes('> Rp 15')) score += 20;
+        else if (gaji.includes('3.500.000 - Rp 7.500.000')) score += 10;
+
+        // 4. Kelengkapan Dokumen (maks. 20%)
+        const dok = String(app.kesiapanDokumen || '');
+        if (dok.includes('Lengkap') && !dok.includes('Belum')) score += 20;
+        else if (dok.includes('Sebagian')) score += 10;
 
         return Math.max(0, Math.min(100, score));
     };

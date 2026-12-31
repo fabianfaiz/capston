@@ -1,4 +1,4 @@
-﻿import { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
     ArrowLeftIcon,
@@ -456,6 +456,7 @@ function AdoptionForm() {
                                                 <option value="Yatim Piatu">Yatim Piatu</option>
                                                 <option value="Yatim">Yatim</option>
                                                 <option value="Piatu">Piatu</option>
+                                                <option value="Dhuafa">Dhuafa</option>
                                                 <option value="Semua Status">Semua Status</option>
                                             </select>
                                         </div>
