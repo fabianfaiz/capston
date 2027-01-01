@@ -61,8 +61,8 @@ const SYSTEM_TUTORIAL_STEPS = [
     {
         num: '04',
         title: 'Penilaian Otomatis Sistem (Rule-Based)',
-        badge: `Ambang > ${ADOPTION_ELIGIBLE_THRESHOLD}%`,
-        desc: `Sistem menghitung skor kelayakan secara objektif dari aturan tertulis (bukan model AI acak). Pengajuan dengan skor di atas ${ADOPTION_ELIGIBLE_THRESHOLD}% dinyatakan Lolos Pra-Skrining; skor ${ADOPTION_ELIGIBLE_THRESHOLD}% ke bawah otomatis Ditolak Pra-Skrining.`,
+        badge: `Ambang ≥ ${ADOPTION_ELIGIBLE_THRESHOLD}%`,
+        desc: `Sistem menghitung skor kelayakan secara objektif dari aturan tertulis (bukan model AI acak). Pengajuan dengan skor minimal ${ADOPTION_ELIGIBLE_THRESHOLD}% dinyatakan Lolos Pra-Skrining; skor di bawah ${ADOPTION_ELIGIBLE_THRESHOLD}% otomatis Ditolak Pra-Skrining.`,
         tips: 'Syarat usia (30–55 tahun) dan menikah minimal 5 tahun bersifat kritis. Bila belum memenuhi, pengajuan dapat diperbaiki dan diajukan ulang dari tahap awal.'
     },
     {
@@ -197,11 +197,11 @@ const SCORE_WEIGHTS = [
 const FAQ_ITEMS = [
     {
         q: 'Apakah pengajuan di website ini langsung mengesahkan adopsi?',
-        a: `Tidak. Formulir online merupakan tahap pra-skrining awal oleh Panti Asuhan As-Sholihin. Jika skor Anda di atas ${ADOPTION_ELIGIBLE_THRESHOLD}%, pengurus akan menghubungi Anda untuk verifikasi berkas asli dan melanjutkan proses resmi ke Dinas Sosial serta Pengadilan.`
+        a: `Tidak. Formulir online merupakan tahap pra-skrining awal oleh Panti Asuhan As-Sholihin. Jika skor Anda minimal ${ADOPTION_ELIGIBLE_THRESHOLD}%, pengurus akan menghubungi Anda untuk verifikasi berkas asli dan melanjutkan proses resmi ke Dinas Sosial serta Pengadilan.`
     },
     {
         q: 'Apakah skor tepat 75% dinyatakan lolos?',
-        a: `Belum. Sesuai aturan sistem terbaru, pengajuan dinyatakan Lolos Pra-Skrining hanya jika skor kelayakan lebih dari ${ADOPTION_ELIGIBLE_THRESHOLD}%. Skor ${ADOPTION_ELIGIBLE_THRESHOLD}% atau di bawahnya otomatis ditolak dan dapat diperbaiki untuk diajukan ulang.`
+        a: `Ya. Pengajuan dinyatakan Lolos Pra-Skrining jika skor kelayakan minimal ${ADOPTION_ELIGIBLE_THRESHOLD}% (termasuk tepat ${ADOPTION_ELIGIBLE_THRESHOLD}%). Skor di bawah ${ADOPTION_ELIGIBLE_THRESHOLD}% otomatis ditolak dan dapat diperbaiki untuk diajukan ulang.`
     },
     {
         q: 'Mengapa saya tidak bisa memilih nama anak secara langsung?',
@@ -272,8 +272,8 @@ export default function AdoptionGuidePage() {
                     <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-4">
                             <p className="text-xs font-medium text-emerald-200 uppercase tracking-wider">Ambang Pra-Skrining</p>
-                            <p className="text-2xl font-bold mt-1">&gt; {ADOPTION_ELIGIBLE_THRESHOLD}%</p>
-                            <p className="text-xs text-emerald-100/80 mt-0.5">Skor &le; {ADOPTION_ELIGIBLE_THRESHOLD}% otomatis belum lolos</p>
+                            <p className="text-2xl font-bold mt-1">&ge; {ADOPTION_ELIGIBLE_THRESHOLD}%</p>
+                            <p className="text-xs text-emerald-100/80 mt-0.5">Skor &lt; {ADOPTION_ELIGIBLE_THRESHOLD}% otomatis belum lolos</p>
                         </div>
                         <div className="rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm p-4">
                             <p className="text-xs font-medium text-emerald-200 uppercase tracking-wider">Dokumen Online</p>
@@ -362,7 +362,7 @@ export default function AdoptionGuidePage() {
                                 <h3 className="text-base font-bold text-slate-900">Transparansi Bobot Skor</h3>
                             </div>
                             <p className="text-xs text-slate-600 leading-relaxed">
-                                Sistem menghitung skor dari <strong>100 poin</strong> berdasarkan kolom formulir Anda. Untuk lolos pra-skrining, skor wajib <strong>lebih dari {ADOPTION_ELIGIBLE_THRESHOLD}%</strong>.
+                                Sistem menghitung skor dari <strong>100 poin</strong> berdasarkan kolom formulir Anda. Untuk lolos pra-skrining, skor wajib <strong>minimal {ADOPTION_ELIGIBLE_THRESHOLD}%</strong>.
                             </p>
                             <div className="space-y-3 pt-1">
                                 {SCORE_WEIGHTS.map((row) => (

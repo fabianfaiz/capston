@@ -1,4 +1,4 @@
-import { storage } from '../lib/tidbStorage';
+import { storage, isTiDBStorageHydrated } from '../lib/tidbStorage';
 import { getSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -837,28 +837,33 @@ export default function AdminDashboard() {
 
     // Persist changes
     useEffect(() => {
+        if (!isTiDBStorageHydrated()) return;
         storage.setItem('assholihin_admin_anak_v3', JSON.stringify(anakList));
         storage.setItem('assholihin_admin_anak', JSON.stringify(anakList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [anakList]);
 
     useEffect(() => {
+        if (!isTiDBStorageHydrated()) return;
         storage.setItem('assholihin_admin_kas', JSON.stringify(kasList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [kasList]);
 
     useEffect(() => {
+        if (!isTiDBStorageHydrated()) return;
         storage.setItem('assholihin_admin_gallery', JSON.stringify(galleryList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [galleryList]);
 
     useEffect(() => {
+        if (!isTiDBStorageHydrated()) return;
         storage.setItem('assholihin_admin_programs', JSON.stringify(programList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [programList]);
 
     // Auto-Polling Midtrans Transactions & Live Notifications
     const syncMidtransOrders = async (silent = true) => {
+        if (!isTiDBStorageHydrated()) return;
         if (!silent) setIsSyncingMidtrans(true);
         try {
             const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
@@ -2856,7 +2861,7 @@ export default function AdminDashboard() {
                                         <CountUp target={saldoAkhir} isCurrency />
                                     </div>
                                     <span className="text-[11px] text-emerald-700 font-semibold mt-1 block truncate">
-                                        Rekening BSI &amp; Kas Tunai
+                                        Rekening Bank &amp; Kas Tunai
                                     </span>
                                 </div>
 

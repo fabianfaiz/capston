@@ -150,7 +150,7 @@ export default function Stats() {
             raw: stats.total_keuangan ?? 0,
             isCurrency: true,
             suffix: '',
-            subtitle: 'Rekening BSI & Kas Operasional',
+            subtitle: 'Rekening Bank & Kas Operasional',
             icon: BanknotesIcon,
             color: 'text-emerald-700 bg-emerald-50'
         },

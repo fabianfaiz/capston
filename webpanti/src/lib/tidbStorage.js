@@ -58,32 +58,43 @@ function deleteKey(key) {
 export function initTiDBStorage() {
     if (initPromise) return initPromise;
     initPromise = (async () => {
-        try {
-            if (typeof fetch !== 'function') return;
-            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timer = controller ? setTimeout(() => controller.abort(), INIT_TIMEOUT_MS) : null;
-            const res = await fetch(`${API_ENDPOINT}?action=all&t=${Date.now()}`, {
-                cache: 'no-store',
-                ...(controller ? { signal: controller.signal } : {})
-            });
-            if (timer) clearTimeout(timer);
-            if (!res.ok) return;
-            const json = await res.json();
-            if (!json?.ok || !Array.isArray(json.items)) return;
-            cache.clear();
-            for (const item of json.items) {
-                if (!item || item.key === undefined || item.key === null) continue;
-                const key = String(item.key);
-                const raw =
-                    typeof item.value === 'string'
-                        ? item.value
-                        : JSON.stringify(item.value ?? null);
-                cache.set(key, raw);
+        if (typeof fetch !== 'function') return;
+        // Coba beberapa kali agar kegagalan jaringan/cold start sesaat tidak
+        // membuat aplikasi memakai data default lalu menimpa data TiDB.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+            try {
+                const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+                const timer = controller ? setTimeout(() => controller.abort(), INIT_TIMEOUT_MS) : null;
+                const res = await fetch(`${API_ENDPOINT}?action=all&t=${Date.now()}`, {
+                    cache: 'no-store',
+                    ...(controller ? { signal: controller.signal } : {})
+                });
+                if (timer) clearTimeout(timer);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const json = await res.json();
+                if (!json?.ok || !Array.isArray(json.items)) throw new Error('Respons tidak valid');
+                cache.clear();
+                for (const item of json.items) {
+                    if (!item || item.key === undefined || item.key === null) continue;
+                    const key = String(item.key);
+                    const raw =
+                        typeof item.value === 'string'
+                            ? item.value
+                            : JSON.stringify(item.value ?? null);
+                    cache.set(key, raw);
+                }
+                hydrated = true;
+                return;
+            } catch {
+                // Coba lagi setelah jeda singkat sebelum menyerah.
+                if (attempt < 2) {
+                    await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+                }
             }
-            hydrated = true;
-        } catch {
-            // Jika TiDB/API tidak tersedia, aplikasi tetap tampil dengan data default.
         }
+        // Jika TiDB/API tetap tidak tersedia, aplikasi tetap tampil dengan data
+        // default, tetapi semua penulisan ke server ditahan (lihat storage.setItem)
+        // agar data yang sudah ada di TiDB tidak tertimpa data default kosong.
     })();
     return initPromise;
 }
@@ -113,17 +124,20 @@ export const storage = {
         const k = String(key);
         const v = String(value);
         cache.set(k, v);
-        pushKey(k, v);
+        // Jangan menulis ke TiDB sebelum seluruh data awal berhasil dimuat.
+        // Tanpa penjagaan ini, kegagalan/timeout /api/kv saat load membuat UI
+        // memakai data default (mis. kas kosong) lalu menimpa data asli di server.
+        if (hydrated) pushKey(k, v);
     },
     removeItem(key) {
         const k = String(key);
         cache.delete(k);
-        deleteKey(k);
+        if (hydrated) deleteKey(k);
     },
     clear() {
         const keys = Array.from(cache.keys());
         cache.clear();
-        keys.forEach((k) => deleteKey(k));
+        if (hydrated) keys.forEach((k) => deleteKey(k));
     }
 };
 
