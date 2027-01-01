@@ -63,7 +63,7 @@ import {
     Legend,
     Filler
 } from 'chart.js';
-import { Line } from 'react-chartjs-2';
+import { Bar } from 'react-chartjs-2';
 import {
     Squares2X2Icon,
     BanknotesIcon,
@@ -2243,25 +2243,20 @@ export default function AdminDashboard() {
             {
                 label: 'Pemasukan Donasi & Kas',
                 data: keuanganChart.chart.income,
-                borderColor: '#0D6B41',
-                backgroundColor: 'rgba(13, 107, 65, 0.1)',
-                borderWidth: 2,
-                fill: true,
-                tension: 0.35,
-                pointRadius: 3,
-                pointHoverRadius: 5
+                backgroundColor: '#0D6B41',
+                hoverBackgroundColor: '#0A5634',
+                borderRadius: 6,
+                borderSkipped: false,
+                maxBarThickness: 22
             },
             {
                 label: 'Realisasi Belanja Operasional',
                 data: keuanganChart.chart.expense,
-                borderColor: '#64748b',
-                backgroundColor: 'rgba(100, 116, 139, 0.05)',
-                borderWidth: 2,
-                borderDash: [4, 4],
-                fill: false,
-                tension: 0.35,
-                pointRadius: 3,
-                pointHoverRadius: 5
+                backgroundColor: '#94a3b8',
+                hoverBackgroundColor: '#64748b',
+                borderRadius: 6,
+                borderSkipped: false,
+                maxBarThickness: 22
             }
         ]
     };
@@ -2286,9 +2281,10 @@ export default function AdminDashboard() {
                 cornerRadius: 8,
                 callbacks: {
                     label: (context) => {
+                        const raw = context.parsed?.y;
+                        if (raw === null || raw === undefined) return null;
                         const label = context.dataset.label || '';
-                        const value = context.parsed?.y ?? 0;
-                        return `${label}: ${formatIDR(value)}`;
+                        return `${label}: ${formatIDR(raw)}`;
                     }
                 }
             }
@@ -2904,7 +2900,7 @@ export default function AdminDashboard() {
                                     </div>
                                     <div className="h-72">
                                         {keuanganChart.chart.hasData ? (
-                                            <Line
+                                            <Bar
                                                 data={chartDataConfig}
                                                 options={chartOptions}
                                             />

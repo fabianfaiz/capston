@@ -967,23 +967,21 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
         expense: Array(12).fill(0)
     };
 
-    // Untuk tahun berjalan, jangan tampilkan bulan yang belum berjalan sebagai 0
-    // (angka nol di bulan mendatang menyesatkan). Tetap tampilkan bulan mendatang
-    // bila memang sudah ada transaksi tercatat di sana.
-    let visibleMonthCount = 12;
+    // Tampilkan sumbu 12 bulan penuh agar grafik tidak terlihat "terpotong".
+    // Khusus tahun berjalan, bulan yang belum berjalan diisi null (bukan 0)
+    // supaya tidak muncul bar/garis palsu di bulan mendatang.
+    let lastVisibleMonth = 11;
     if (selectedYear === currentYear) {
-        let lastFilledMonth = currentMonth;
+        lastVisibleMonth = currentMonth;
         for (let i = 11; i >= 0; i -= 1) {
             if (bucket.income[i] > 0 || bucket.expense[i] > 0) {
-                lastFilledMonth = Math.max(currentMonth, i);
+                lastVisibleMonth = Math.max(currentMonth, i);
                 break;
             }
         }
-        visibleMonthCount = Math.min(12, lastFilledMonth + 1);
     }
-
-    const chartIncome = bucket.income.slice(0, visibleMonthCount);
-    const chartExpense = bucket.expense.slice(0, visibleMonthCount);
+    const chartIncome = bucket.income.map((v, i) => (i <= lastVisibleMonth ? v : null));
+    const chartExpense = bucket.expense.map((v, i) => (i <= lastVisibleMonth ? v : null));
 
     const pct = (nom) => (totalPengeluaran > 0 ? Math.round((nom / totalPengeluaran) * 100) : 0);
 
@@ -1002,10 +1000,11 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
         year: selectedYear,
         ledger,
         chart: {
-            labels: MONTH_LABELS_SHORT.slice(0, visibleMonthCount),
+            labels: MONTH_LABELS_SHORT,
             income: chartIncome,
             expense: chartExpense,
-            hasData: chartIncome.some((v) => v > 0) || chartExpense.some((v) => v > 0)
+            hasData:
+                chartIncome.some((v) => Number(v) > 0) || chartExpense.some((v) => Number(v) > 0)
         }
     };
 }

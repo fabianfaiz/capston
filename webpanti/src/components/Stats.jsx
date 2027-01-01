@@ -2,6 +2,7 @@ import {
     Chart as ChartJS,
     CategoryScale,
     LinearScale,
+    BarElement,
     PointElement,
     LineElement,
     Title,
@@ -9,7 +10,7 @@ import {
     Legend,
     Filler
 } from 'chart.js';
-import { Line } from 'react-chartjs-2';
+import { Bar } from 'react-chartjs-2';
 import {
     UserGroupIcon,
     BanknotesIcon,
@@ -24,6 +25,7 @@ import CountUp from './CountUp';
 ChartJS.register(
     CategoryScale,
     LinearScale,
+    BarElement,
     PointElement,
     LineElement,
     Title,
@@ -63,15 +65,14 @@ export default function Stats() {
                 cornerRadius: 8,
                 callbacks: {
                     label: function (context) {
+                        if (context.parsed.y === null || context.parsed.y === undefined) return null;
                         let label = context.dataset.label || '';
                         if (label) label += ': ';
-                        if (context.parsed.y !== null) {
-                            label += new Intl.NumberFormat('id-ID', {
-                                style: 'currency',
-                                currency: 'IDR',
-                                minimumFractionDigits: 0
-                            }).format(context.parsed.y);
-                        }
+                        label += new Intl.NumberFormat('id-ID', {
+                            style: 'currency',
+                            currency: 'IDR',
+                            minimumFractionDigits: 0
+                        }).format(context.parsed.y);
                         return label;
                     }
                 }
@@ -86,6 +87,7 @@ export default function Stats() {
                 }
             },
             y: {
+                beginAtZero: true,
                 border: { display: false },
                 grid: { color: '#f1f5f9' },
                 ticks: {
@@ -116,21 +118,20 @@ export default function Stats() {
             {
                 label: 'Donasi & Kas Masuk',
                 data: chartData.income || [],
-                borderColor: '#0D6B41',
-                backgroundColor: 'rgba(13, 107, 65, 0.08)',
-                borderWidth: 2,
-                fill: true,
-                tension: 0.35
+                backgroundColor: '#0D6B41',
+                hoverBackgroundColor: '#0A5634',
+                borderRadius: 6,
+                borderSkipped: false,
+                maxBarThickness: 22
             },
             {
                 label: 'Realisasi Belanja Panti',
                 data: chartData.expense || [],
-                borderColor: '#64748b',
-                backgroundColor: 'rgba(100, 116, 139, 0.04)',
-                borderWidth: 2,
-                borderDash: [4, 4],
-                fill: false,
-                tension: 0.35
+                backgroundColor: '#94a3b8',
+                hoverBackgroundColor: '#64748b',
+                borderRadius: 6,
+                borderSkipped: false,
+                maxBarThickness: 22
             }
         ]
     };
@@ -262,7 +263,7 @@ export default function Stats() {
                                         </p>
                                     </div>
                                 ) : (
-                                    <Line data={data} options={options} />
+                                    <Bar data={data} options={options} />
                                 )}
                             </div>
                         </div>

@@ -47,19 +47,20 @@ export default function useLandingData() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        const refresh = () => setData(buildData(year));
+        const refresh = () => {
+            const next = buildData(year);
+            setData(next);
+            // Hanya koreksi bila tahun terpilih memang tidak tersedia;
+            // jangan menimpa pilihan user yang valid.
+            if (next.resolvedYear && next.resolvedYear !== year) {
+                setYear(next.resolvedYear);
+            }
+        };
         refresh();
 
         const unsubscribe = subscribeData(refresh);
         return unsubscribe;
     }, [year, buildData]);
-
-    // Sinkronkan tahun terpilih dengan tahun yang benar-benar tersedia setelah data dimuat.
-    useEffect(() => {
-        if (data.resolvedYear && data.resolvedYear !== year) {
-            setYear(data.resolvedYear);
-        }
-    }, [data.resolvedYear, year]);
 
     const formatCurrency = (value) => {
         return new Intl.NumberFormat('id-ID', {
