@@ -1,4 +1,6 @@
 import { STORAGE_KEYS } from './appData';
+import { storage } from './tidbStorage';
+import { setSessionItem } from './session';
 
 // Akun admin default (sama dengan seed database: admin@panti.com / password)
 export const DEFAULT_ADMIN_ACCOUNTS = [
@@ -45,27 +47,14 @@ export const DEFAULT_DONOR_USERS = [
 ];
 
 /**
- * Simpan daftar akun donatur ke localStorage lalu dorong ke server (/api/kv)
- * agar akun baru tidak hilang saat halaman dimuat ulang / logout.
+ * Simpan daftar akun donatur ke TiDB lewat tidbStorage (write-through).
  */
 function saveRegisteredUsers(users) {
-    localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(users));
+    storage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(users));
     try {
         window.dispatchEvent(new Event('assholihin-data-updated'));
     } catch {
         // ignore
-    }
-    try {
-        if (typeof fetch !== 'function') return;
-        const host = typeof window !== 'undefined' ? window.location.hostname : '';
-        if (host === 'localhost' || host === '127.0.0.1') return;
-        fetch(`/api/kv?action=kv&key=${encodeURIComponent(STORAGE_KEYS.donorUsers)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(users)
-        }).catch(() => {});
-    } catch {
-        // ignore — tetap tersimpan lokal
     }
 }
 
@@ -75,10 +64,10 @@ function saveRegisteredUsers(users) {
 export function getRegisteredUsers() {
     const defaultUsers = DEFAULT_DONOR_USERS.map((u) => ({ ...u }));
     try {
-        const raw = localStorage.getItem(STORAGE_KEYS.donorUsers);
+        const raw = storage.getItem(STORAGE_KEYS.donorUsers);
         const parsed = raw ? JSON.parse(raw) : null;
         if (!Array.isArray(parsed) || parsed.length === 0) {
-            localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(defaultUsers));
+            storage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(defaultUsers));
             return defaultUsers;
         }
         defaultUsers.forEach((def) => {
@@ -94,8 +83,8 @@ export function getRegisteredUsers() {
 
 /**
  * Login terpadu untuk Donatur (publik) dan Admin.
- * - Admin login memakai email admin → menyimpan sesi admin.
- * - Donatur login memakai email / nomor WhatsApp → menyimpan sesi donatur.
+ * - Admin login memakai email admin â†’ menyimpan sesi admin.
+ * - Donatur login memakai email / nomor WhatsApp â†’ menyimpan sesi donatur.
  */
 export function loginAccount(identifier, password) {
     const id = String(identifier || '').trim();
@@ -111,7 +100,7 @@ export function loginAccount(identifier, password) {
     );
     if (admin) {
         try {
-            localStorage.setItem(STORAGE_KEYS.adminSession, JSON.stringify(admin));
+            setSessionItem(STORAGE_KEYS.adminSession, JSON.stringify(admin));
         } catch {
             // ignore
         }
@@ -127,7 +116,7 @@ export function loginAccount(identifier, password) {
     );
     if (found) {
         try {
-            localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(found));
+            setSessionItem(STORAGE_KEYS.donorSession, JSON.stringify(found));
         } catch {
             // ignore
         }

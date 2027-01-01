@@ -1,3 +1,4 @@
+import { storage } from '../lib/tidbStorage';
 import { useState, useEffect, Fragment } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -86,7 +87,7 @@ export default function PendingPage() {
         if (!silent) setLoading(true);
         try {
             const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderId}`);
             const localMeta = localMetaRaw ? JSON.parse(localMetaRaw) : null;
             const localDonation = findDonation(orderId);
 
@@ -138,7 +139,7 @@ export default function PendingPage() {
             }
         } catch (error) {
             console.error('Error fetching status:', error);
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderId}`);
             if (localMetaRaw) {
                 setOrderData({ ...JSON.parse(localMetaRaw), status: 'pending', payment_channel: 'MIDTRANS SNAP' });
             }

@@ -2,7 +2,10 @@
 // Sumber data tunggal (single source of truth) untuk sisi publik & admin.
 // Semua angka (kas, donasi, saldo, grafik) dihitung dari data yang sama
 // sehingga halaman publik otomatis sinkron dengan Dashboard Admin.
+// Data dibaca dari TiDB melalui tidbStorage.
 // ============================================================================
+
+import { storage } from './tidbStorage';
 
 export const STORAGE_KEYS = {
     anak: 'assholihin_admin_anak_v3',
@@ -649,16 +652,11 @@ export const DEFAULT_CAMPAIGNS = [
 export const SAMPLE_DONATIONS = [];
 
 // ---------------------------------------------------------------------------
-// Helper baca data dari localStorage (sumber yang sama dengan Dashboard Admin)
+// Helper baca data dari TiDB (sumber yang sama dengan Dashboard Admin)
 // ---------------------------------------------------------------------------
-function hasStorage() {
-    return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
-
 export function readJson(key, fallback) {
-    if (!hasStorage()) return fallback;
     try {
-        const raw = window.localStorage.getItem(key);
+        const raw = storage.getItem(key);
         if (raw === null || raw === undefined || raw === '') return fallback;
         const parsed = JSON.parse(raw);
         return parsed === null || parsed === undefined ? fallback : parsed;

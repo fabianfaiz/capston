@@ -1,3 +1,5 @@
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem } from '../lib/session';
 import { Fragment, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Dialog, Transition } from '@headlessui/react';
@@ -39,7 +41,7 @@ const PREDEFINED_AMOUNTS = [
 // (bukan hanya email/WA yang bisa diubah-ubah di form).
 const getCurrentUserId = () => {
     try {
-        const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+        const u = JSON.parse(getSessionItem('assholihin_auth_session') || 'null');
         return u?.id ?? '';
     } catch {
         return '';
@@ -111,7 +113,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         setPaymentMethod('gateway');
         refreshSettings();
         try {
-            const raw = localStorage.getItem('assholihin_auth_session');
+            const raw = getSessionItem('assholihin_auth_session');
             const user = raw ? JSON.parse(raw) : null;
             if (user) {
                 setFormData((prev) => ({
@@ -208,7 +210,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             expires_at: null
         };
         try {
-            localStorage.setItem(`donasi_meta_${orderId}`, JSON.stringify(metaObj));
+            storage.setItem(`donasi_meta_${orderId}`, JSON.stringify(metaObj));
         } catch {
             // ignore
         }
@@ -307,8 +309,8 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             expires_at: expiresAtIso
         };
         try {
-            localStorage.setItem('last_order_id', orderId);
-            localStorage.setItem(`donasi_meta_${orderId}`, JSON.stringify(metaObj));
+            storage.setItem('last_order_id', orderId);
+            storage.setItem(`donasi_meta_${orderId}`, JSON.stringify(metaObj));
         } catch {
             // ignore
         }
@@ -369,9 +371,9 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
 
             // Bila server mengembalikan order id berbeda, migrasikan catatan lokal.
             if (gatewayOrderId !== orderId) {
-                const oldMeta = localStorage.getItem(`donasi_meta_${orderId}`);
-                localStorage.setItem(`donasi_meta_${gatewayOrderId}`, oldMeta || JSON.stringify(metaObj));
-                localStorage.removeItem(`donasi_meta_${orderId}`);
+                const oldMeta = storage.getItem(`donasi_meta_${orderId}`);
+                storage.setItem(`donasi_meta_${gatewayOrderId}`, oldMeta || JSON.stringify(metaObj));
+                storage.removeItem(`donasi_meta_${orderId}`);
                 const list = readDonationHistory();
                 const oldEntry = list.find((d) => String(d.id) === String(orderId));
                 if (oldEntry) {
@@ -404,7 +406,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             const finalOrderId = gatewayOrderId;
             const metaUpdate = { ...metaObj, order_id: finalOrderId, payment_url: paymentUrl || '', token: snapToken || '' };
             try {
-                localStorage.setItem(`donasi_meta_${finalOrderId}`, JSON.stringify(metaUpdate));
+                storage.setItem(`donasi_meta_${finalOrderId}`, JSON.stringify(metaUpdate));
             } catch {}
             updateDonation(
                 finalOrderId,
@@ -473,7 +475,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                 { orderId }
             );
             setInfoMessage(
-                'Gateway otomatis sedang tidak tersedia. Pengajuan Anda tetap tersimpan — silakan selesaikan pembayaran melalui QRIS atau transfer bank lalu unggah bukti transfer.'
+                'Gateway otomatis sedang tidak tersedia. Pengajuan Anda tetap tersimpan â€” silakan selesaikan pembayaran melalui QRIS atau transfer bank lalu unggah bukti transfer.'
             );
         }
     };
@@ -506,9 +508,9 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         }
         const { orderId, methodLabel } = manualOrder;
         try {
-            const metaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const metaRaw = storage.getItem(`donasi_meta_${orderId}`);
             const meta = metaRaw ? JSON.parse(metaRaw) : {};
-            localStorage.setItem(
+            storage.setItem(
                 `donasi_meta_${orderId}`,
                 JSON.stringify({
                     ...meta,
@@ -555,7 +557,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
 
     const adminWa = (() => {
         try {
-            return localStorage.getItem('assholihin_admin_wa') || '6281234567890';
+            return storage.getItem('assholihin_admin_wa') || '6281234567890';
         } catch {
             return '6281234567890';
         }
@@ -737,7 +739,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                 >
                                                     {activeBanks.map((b) => (
                                                         <option key={b.id} value={String(b.id)}>
-                                                            {b.name} — {b.accountNumber} a.n. {b.accountName}
+                                                            {b.name} â€” {b.accountNumber} a.n. {b.accountName}
                                                         </option>
                                                     ))}
                                                 </select>
@@ -884,7 +886,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                 </p>
                                                 <p className="text-sm font-mono font-bold text-slate-900">{manualOrder.orderId}</p>
                                                 <p className="text-xs text-slate-600 mt-1">
-                                                    {manualOrder.program} • {manualOrder.donorName}
+                                                    {manualOrder.program} â€¢ {manualOrder.donorName}
                                                 </p>
                                             </div>
                                             <div className="text-right">
@@ -990,7 +992,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                     />
                                                 </div>
                                                 <p className="text-xs font-semibold text-slate-900">
-                                                    {paymentSettings?.qris?.merchantName || 'LKSA AS SHOLIHIN — Candimulyo Jombang'}
+                                                    {paymentSettings?.qris?.merchantName || 'LKSA AS SHOLIHIN â€” Candimulyo Jombang'}
                                                 </p>
                                                 <p className="text-[11px] text-slate-500 max-w-sm mx-auto">
                                                     Scan menggunakan BCA Mobile, Livin&apos; Mandiri, BRImo, BSI Mobile, GoPay, OVO,

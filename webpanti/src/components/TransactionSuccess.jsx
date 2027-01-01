@@ -1,3 +1,4 @@
+import { storage } from '../lib/tidbStorage';
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -49,7 +50,7 @@ export default function TransactionSuccess() {
         const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
         let localMeta = null;
         try {
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderIdParam}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderIdParam}`);
             localMeta = localMetaRaw ? JSON.parse(localMetaRaw) : null;
         } catch {
             localMeta = null;
@@ -479,7 +480,7 @@ export default function TransactionSuccess() {
 
                 <div className="mt-8 text-center print:hidden opacity-50 hover:opacity-100 transition-opacity">
                     <p className="text-[10px] text-slate-400 font-mono uppercase tracking-widest">
-                        System Generated Receipt • {new Date().toLocaleDateString()}
+                        System Generated Receipt â€¢ {new Date().toLocaleDateString()}
                     </p>
                 </div>
             </div>

@@ -1,3 +1,5 @@
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem, setSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
@@ -44,7 +46,7 @@ function getOrderTimestampMs(item) {
         if (!Number.isNaN(ts) && ts > 1600000000000) return ts;
     }
     try {
-        const metaRaw = localStorage.getItem(`donasi_meta_${item.id}`);
+        const metaRaw = storage.getItem(`donasi_meta_${item.id}`);
         if (metaRaw) {
             const meta = JSON.parse(metaRaw);
             if (meta?.created_at) {
@@ -72,7 +74,7 @@ export default function DonorPortal() {
     const navigate = useNavigate();
     const [authUser, setAuthUser] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_auth_session');
+            const raw = getSessionItem('assholihin_auth_session');
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -183,7 +185,7 @@ export default function DonorPortal() {
 
                 const readMeta = (id) => {
                     try {
-                        const raw = localStorage.getItem(`donasi_meta_${id}`);
+                        const raw = storage.getItem(`donasi_meta_${id}`);
                         return raw ? JSON.parse(raw) : null;
                     } catch {
                         return null;
@@ -209,13 +211,13 @@ export default function DonorPortal() {
                     (d) => d && d.id && !deletedAtStart.has(String(d.id))
                 );
 
-                // 0. Scan seluruh donasi_meta_* di localStorage agar tidak ada pengajuan yang terlewat.
+                // 0. Scan seluruh donasi_meta_* di storage agar tidak ada pengajuan yang terlewat.
                 //    Data yang sudah dihapus admin (tombstone) tidak boleh muncul kembali.
-                for (let i = 0; i < localStorage.length; i++) {
-                    const key = localStorage.key(i);
+                for (let i = 0; i < storage.length; i++) {
+                    const key = storage.key(i);
                     if (key && key.startsWith('donasi_meta_')) {
                         try {
-                            const meta = JSON.parse(localStorage.getItem(key));
+                            const meta = JSON.parse(storage.getItem(key));
                             if (!meta || !meta.order_id) continue;
                             const id = String(meta.order_id);
                             if (deletedAtStart.has(id) || saved.some((s) => String(s.id) === id)) continue;
@@ -390,7 +392,7 @@ export default function DonorPortal() {
                     }
                 });
             } catch {
-                // fallback to localStorage
+                // fallback to storage
             }
         };
 
@@ -405,7 +407,7 @@ export default function DonorPortal() {
         };
     }, [activeTab]);
 
-    // Ambil daftar akun terdaftar di localStorage (dengan default demo account)
+    // Ambil daftar akun terdaftar di storage (dengan default demo account)
     const getRegisteredUsers = () => {
         const defaultUsers = [
             {
@@ -439,14 +441,14 @@ export default function DonorPortal() {
         ];
 
         try {
-            const raw = localStorage.getItem('assholihin_registered_users');
+            const raw = storage.getItem('assholihin_registered_users');
             if (!raw) {
-                localStorage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
+                storage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
                 return defaultUsers;
             }
             const parsed = JSON.parse(raw);
             if (!Array.isArray(parsed) || parsed.length === 0) {
-                localStorage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
+                storage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
                 return defaultUsers;
             }
             defaultUsers.forEach((def) => {
@@ -462,9 +464,9 @@ export default function DonorPortal() {
 
     const persistUserUpdate = (updatedUser, msg = 'Data profil dan pengaturan berhasil diperbarui.') => {
         setAuthUser(updatedUser);
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(updatedUser));
+        setSessionItem('assholihin_auth_session', JSON.stringify(updatedUser));
         const users = getRegisteredUsers().map((u) => (u.id === updatedUser.id ? updatedUser : u));
-        localStorage.setItem('assholihin_registered_users', JSON.stringify(users));
+        storage.setItem('assholihin_registered_users', JSON.stringify(users));
         window.dispatchEvent(new Event('assholihin-auth-change'));
         if (msg) {
             setSavedMessage(msg);
@@ -538,8 +540,8 @@ export default function DonorPortal() {
         };
 
         const updatedUsers = [...users, newUser];
-        localStorage.setItem('assholihin_registered_users', JSON.stringify(updatedUsers));
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(newUser));
+        storage.setItem('assholihin_registered_users', JSON.stringify(updatedUsers));
+        setSessionItem('assholihin_auth_session', JSON.stringify(newUser));
         setAuthUser(newUser);
         window.dispatchEvent(new Event('assholihin-auth-change'));
     };
@@ -564,13 +566,13 @@ export default function DonorPortal() {
             return;
         }
 
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(found));
+        setSessionItem('assholihin_auth_session', JSON.stringify(found));
         window.dispatchEvent(new Event('assholihin-auth-change'));
         navigate('/', { replace: true });
     };
 
     const handleLogout = () => {
-        localStorage.removeItem('assholihin_auth_session');
+        removeSessionItem('assholihin_auth_session');
         setAuthUser(null);
         window.dispatchEvent(new Event('assholihin-auth-change'));
     };
@@ -636,7 +638,7 @@ export default function DonorPortal() {
                         return;
                     }
                     setAuthUser(user);
-                    // Login (bukan daftar baru) → kembali ke beranda
+                    // Login (bukan daftar baru) â†’ kembali ke beranda
                     if (mode === 'login') {
                         navigate('/', { replace: true });
                     }
@@ -993,7 +995,7 @@ export default function DonorPortal() {
                                                         ? 'Hamba Allah (Mode Anonim Aktif)'
                                                         : authUser.fullName}
                                                 </strong>{' '}
-                                                • WhatsApp: {authUser.whatsapp}
+                                                â€¢ WhatsApp: {authUser.whatsapp}
                                             </p>
                                         </div>
                                     </div>

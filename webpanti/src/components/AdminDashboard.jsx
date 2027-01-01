@@ -1,3 +1,5 @@
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -107,7 +109,7 @@ export default function AdminDashboard() {
     // 1. Auth State Admin (Hanya 1 Akun Admin)
     const [adminUser, setAdminUser] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_session');
+            const raw = getSessionItem('assholihin_admin_session');
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -126,7 +128,7 @@ export default function AdminDashboard() {
     const [commandQuery, setCommandQuery] = useState('');
     const [readSidebarBadges, setReadSidebarBadges] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_read_badges');
+            const raw = storage.getItem('assholihin_admin_read_badges');
             return raw ? JSON.parse(raw) : {};
         } catch {
             return {};
@@ -134,7 +136,7 @@ export default function AdminDashboard() {
     });
     const [readNotifIds, setReadNotifIds] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_read_notifs');
+            const raw = storage.getItem('assholihin_admin_read_notifs');
             return raw ? JSON.parse(raw) : [];
         } catch {
             return [];
@@ -144,9 +146,9 @@ export default function AdminDashboard() {
     // 3. Data States
     const [anakList, setAnakList] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_anak_v3');
+            const raw = storage.getItem('assholihin_admin_anak_v3');
             if (raw) return JSON.parse(raw);
-            localStorage.setItem('assholihin_admin_anak_v3', JSON.stringify(DEFAULT_ANAK_ASUH));
+            storage.setItem('assholihin_admin_anak_v3', JSON.stringify(DEFAULT_ANAK_ASUH));
             return DEFAULT_ANAK_ASUH;
         } catch {
             return DEFAULT_ANAK_ASUH;
@@ -172,7 +174,7 @@ export default function AdminDashboard() {
     const [mysqlConnected, setMysqlConnected] = useState(false);
     const [cotaApplications, setCotaApplications] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_adoption_applications');
+            const raw = storage.getItem('assholihin_adoption_applications');
             return raw ? JSON.parse(raw) : [];
         } catch {
             return [];
@@ -181,9 +183,9 @@ export default function AdminDashboard() {
 
     const [kasList, setKasList] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_kas');
+            const raw = storage.getItem('assholihin_admin_kas');
             if (raw) return JSON.parse(raw);
-            localStorage.setItem('assholihin_admin_kas', JSON.stringify(DEFAULT_KAS_TRANSACTIONS));
+            storage.setItem('assholihin_admin_kas', JSON.stringify(DEFAULT_KAS_TRANSACTIONS));
             return DEFAULT_KAS_TRANSACTIONS;
         } catch {
             return DEFAULT_KAS_TRANSACTIONS;
@@ -192,9 +194,9 @@ export default function AdminDashboard() {
 
     const [galleryList, setGalleryList] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_admin_gallery');
+            const raw = storage.getItem('assholihin_admin_gallery');
             if (raw) return JSON.parse(raw);
-            localStorage.setItem('assholihin_admin_gallery', JSON.stringify(DEFAULT_GALLERY_ITEMS));
+            storage.setItem('assholihin_admin_gallery', JSON.stringify(DEFAULT_GALLERY_ITEMS));
             return DEFAULT_GALLERY_ITEMS;
         } catch {
             return DEFAULT_GALLERY_ITEMS;
@@ -204,8 +206,8 @@ export default function AdminDashboard() {
     const [programList, setProgramList] = useState(() => {
         try {
             const raw = readProgramsRaw();
-            if (!localStorage.getItem('assholihin_admin_programs')) {
-                localStorage.setItem('assholihin_admin_programs', JSON.stringify(raw));
+            if (!storage.getItem('assholihin_admin_programs')) {
+                storage.setItem('assholihin_admin_programs', JSON.stringify(raw));
             }
             return raw;
         } catch {
@@ -353,7 +355,7 @@ export default function AdminDashboard() {
     const maskWaCrypto = (raw) => {
         const clean = String(raw || '').replace(/[^0-9]/g, '');
         if (clean.length <= 6) return clean || 'Belum diatur';
-        return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
+        return `${clean.slice(0, 4)}â€¢â€¢â€¢â€¢${clean.slice(-4)}`;
     };
 
     const getScoreBadgeClass = (pct) =>
@@ -398,8 +400,8 @@ export default function AdminDashboard() {
                 status: usiaStatus,
                 tone: usiaTone,
                 desc: ageOk
-                    ? `Usia ${age} tahun berada pada rentang ideal (30–55 tahun) sesuai PP No. 54/2007.`
-                    : `Usia ${age} tahun berada di luar rentang ideal standar (30–55 tahun).`
+                    ? `Usia ${age} tahun berada pada rentang ideal (30â€“55 tahun) sesuai PP No. 54/2007.`
+                    : `Usia ${age} tahun berada di luar rentang ideal standar (30â€“55 tahun).`
             },
             {
                 title: 'Stabilitas Pernikahan',
@@ -411,7 +413,7 @@ export default function AdminDashboard() {
                 title: 'Kemampuan Ekonomi',
                 status: gajiStatus,
                 tone: gajiTone,
-                desc: `Pekerjaan: ${app.pekerjaanFinal || app.pekerjaan || '-'} • Penghasilan: ${app.penghasilan || '-'}.`
+                desc: `Pekerjaan: ${app.pekerjaanFinal || app.pekerjaan || '-'} â€¢ Penghasilan: ${app.penghasilan || '-'}.`
             },
             {
                 title: 'Kesiapan Dokumen Legal',
@@ -446,7 +448,7 @@ export default function AdminDashboard() {
         setCotaApplications(updated);
         if (selectedCotaForAI?.id === app.id) setSelectedCotaForAI(updatedApp);
         try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            storage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
         } catch {
             // ignore
         }
@@ -486,7 +488,7 @@ export default function AdminDashboard() {
         setCotaApplications(updated);
         if (selectedCotaForAI?.id === app.id) setSelectedCotaForAI(updatedApp);
         try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            storage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
         } catch {
             // ignore
         }
@@ -560,7 +562,7 @@ export default function AdminDashboard() {
         }
         setCotaApplications(updated);
         try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            storage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
         } catch {
             // ignore
         }
@@ -603,7 +605,7 @@ export default function AdminDashboard() {
         setCotaApplications(updated);
         if (selectedCotaForAI?.id === appId) setSelectedCotaForAI(null);
         try {
-            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+            storage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
         } catch {
             // ignore
         }
@@ -819,23 +821,23 @@ export default function AdminDashboard() {
 
     // Persist changes
     useEffect(() => {
-        localStorage.setItem('assholihin_admin_anak_v3', JSON.stringify(anakList));
-        localStorage.setItem('assholihin_admin_anak', JSON.stringify(anakList));
+        storage.setItem('assholihin_admin_anak_v3', JSON.stringify(anakList));
+        storage.setItem('assholihin_admin_anak', JSON.stringify(anakList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [anakList]);
 
     useEffect(() => {
-        localStorage.setItem('assholihin_admin_kas', JSON.stringify(kasList));
+        storage.setItem('assholihin_admin_kas', JSON.stringify(kasList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [kasList]);
 
     useEffect(() => {
-        localStorage.setItem('assholihin_admin_gallery', JSON.stringify(galleryList));
+        storage.setItem('assholihin_admin_gallery', JSON.stringify(galleryList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [galleryList]);
 
     useEffect(() => {
-        localStorage.setItem('assholihin_admin_programs', JSON.stringify(programList));
+        storage.setItem('assholihin_admin_programs', JSON.stringify(programList));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     }, [programList]);
 
@@ -853,7 +855,7 @@ export default function AdminDashboard() {
 
             const readMeta = (orderId) => {
                 try {
-                    const raw = localStorage.getItem(`donasi_meta_${orderId}`);
+                    const raw = storage.getItem(`donasi_meta_${orderId}`);
                     return raw ? JSON.parse(raw) : null;
                 } catch {
                     return null;
@@ -927,11 +929,11 @@ export default function AdminDashboard() {
             const remoteById = new Map();
 
             // 1. Baca metadata lokal (termasuk pengajuan manual QRIS/transfer bank)
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
+            for (let i = 0; i < storage.length; i++) {
+                const key = storage.key(i);
                 if (key && key.startsWith('donasi_meta_')) {
                     try {
-                        const meta = JSON.parse(localStorage.getItem(key));
+                        const meta = JSON.parse(storage.getItem(key));
                         if (meta && meta.order_id && !deletedAtStart.has(String(meta.order_id))) {
                             remoteById.set(String(meta.order_id), mapMeta(meta));
                         }
@@ -978,10 +980,10 @@ export default function AdminDashboard() {
                         setNotifications(notifData);
                         if (notifData.length > 0) {
                             const newest = notifData[0];
-                            const storedLast = localStorage.getItem('assholihin_last_notif_id');
+                            const storedLast = storage.getItem('assholihin_last_notif_id');
                             if (newest.id && newest.id !== storedLast) {
-                                localStorage.setItem('assholihin_last_notif_id', newest.id);
-                                showToast(`🔔 ${newest.title}: ${newest.message}`);
+                                storage.setItem('assholihin_last_notif_id', newest.id);
+                                showToast(`ðŸ”” ${newest.title}: ${newest.message}`);
                             }
                         }
                     }
@@ -1076,7 +1078,7 @@ export default function AdminDashboard() {
                         statusUpdates.set(String(item.id), after);
                         if (item.status !== 'Berhasil' && newStatus === 'Berhasil') {
                             showToast(
-                                `✅ Donasi ${after.donorName || 'Donatur'} (${item.id}) telah LUNAS!`
+                                `âœ… Donasi ${after.donorName || 'Donatur'} (${item.id}) telah LUNAS!`
                             );
                             statusChangeLogs.push({ before: { ...item }, after });
                         }
@@ -1093,7 +1095,7 @@ export default function AdminDashboard() {
                 currentById.set(id, updatedItem);
             });
 
-            // 4b. Susun ulang dari data localStorage TERBARU agar perubahan admin
+            // 4b. Susun ulang dari data storage TERBARU agar perubahan admin
             //     yang terjadi selama proses sinkronisasi tidak tertimpa.
             const originalById = new Map(current.map((d) => [String(d.id), d]));
             const deletedFinal = new Set(readDeletedDonationIds());
@@ -1200,7 +1202,7 @@ export default function AdminDashboard() {
     const basePengeluaran = keuangan.totalPengeluaran;
     const saldoAkhir = keuangan.saldo;
 
-    // Sinkronkan state admin bila data localStorage berubah dari luar (mis. hasil pull server / tab lain)
+    // Sinkronkan state admin bila data storage berubah dari luar (mis. hasil pull server / tab lain)
     useEffect(() => {
         const syncFromStorage = () => {
             const same = (a, b) => {
@@ -1226,7 +1228,7 @@ export default function AdminDashboard() {
             }
             // Sinkronkan pengajuan adopsi yang masuk dari halaman publik
             try {
-                const rawApps = localStorage.getItem('assholihin_adoption_applications');
+                const rawApps = storage.getItem('assholihin_adoption_applications');
                 const nextApps = rawApps ? JSON.parse(rawApps) : [];
                 if (Array.isArray(nextApps)) {
                     setCotaApplications((prev) => (same(prev, nextApps) ? prev : nextApps));
@@ -1270,7 +1272,7 @@ export default function AdminDashboard() {
     }, []);
 
     const handleAdminLogout = () => {
-        localStorage.removeItem('assholihin_admin_session');
+        removeSessionItem('assholihin_admin_session');
         setAdminUser(null);
     };
 
@@ -1453,7 +1455,7 @@ export default function AdminDashboard() {
             setKasList((prev) => {
                 const next = [newKas, ...prev];
                 try {
-                    localStorage.setItem('assholihin_admin_kas', JSON.stringify(next));
+                    storage.setItem('assholihin_admin_kas', JSON.stringify(next));
                     window.dispatchEvent(new Event('assholihin-data-updated'));
                 } catch {
                     // ignore
@@ -1519,7 +1521,7 @@ export default function AdminDashboard() {
         const before = donationList.find((d) => String(d.id) === String(orderId)) || null;
         const { removed } = removeDonation(orderId, { log: true, actor: adminUser?.name || 'Admin' });
         try {
-            localStorage.removeItem(`donasi_meta_${orderId}`);
+            storage.removeItem(`donasi_meta_${orderId}`);
         } catch {
             // ignore
         }
@@ -1590,9 +1592,9 @@ export default function AdminDashboard() {
                 summary: `Mengubah donasi ${editingDonationId} a.n. ${patch.donorName}`
             });
             try {
-                const metaRaw = localStorage.getItem(`donasi_meta_${editingDonationId}`);
+                const metaRaw = storage.getItem(`donasi_meta_${editingDonationId}`);
                 const meta = metaRaw ? JSON.parse(metaRaw) : {};
-                localStorage.setItem(
+                storage.setItem(
                     `donasi_meta_${editingDonationId}`,
                     JSON.stringify({
                         ...meta,
@@ -1648,7 +1650,7 @@ export default function AdminDashboard() {
                 summary: `Mencatat donasi manual ${orderId} a.n. ${newDonation.donorName} untuk ${programTitle}`
             });
             try {
-                localStorage.setItem(
+                storage.setItem(
                     `donasi_meta_${orderId}`,
                     JSON.stringify({
                         order_id: orderId,
@@ -1690,10 +1692,10 @@ export default function AdminDashboard() {
             }
         );
         try {
-            const metaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const metaRaw = storage.getItem(`donasi_meta_${orderId}`);
             if (metaRaw) {
                 const meta = JSON.parse(metaRaw);
-                localStorage.setItem(
+                storage.setItem(
                     `donasi_meta_${orderId}`,
                     JSON.stringify({ ...meta, status: 'paid', verified_at: new Date().toISOString() })
                 );
@@ -1866,7 +1868,7 @@ export default function AdminDashboard() {
             setProgramList((prev) => {
                 const next = [newProgram, ...prev];
                 try {
-                    localStorage.setItem('assholihin_admin_programs', JSON.stringify(next));
+                    storage.setItem('assholihin_admin_programs', JSON.stringify(next));
                     window.dispatchEvent(new Event('assholihin-data-updated'));
                 } catch {
                     // ignore
@@ -1919,7 +1921,7 @@ export default function AdminDashboard() {
                 p.id === id ? { ...p, status: 'SELESAI', completedAt: new Date().toISOString() } : p
             );
             try {
-                localStorage.setItem('assholihin_admin_programs', JSON.stringify(next));
+                storage.setItem('assholihin_admin_programs', JSON.stringify(next));
                 window.dispatchEvent(new Event('assholihin-data-updated'));
             } catch {
                 // ignore
@@ -1979,7 +1981,7 @@ export default function AdminDashboard() {
                 }))
         };
         try {
-            localStorage.setItem('assholihin_payment_settings', JSON.stringify(next));
+            storage.setItem('assholihin_payment_settings', JSON.stringify(next));
         } catch {
             showToast('Gagal menyimpan pengaturan pembayaran (penyimpanan penuh).');
             return;
@@ -2044,7 +2046,7 @@ export default function AdminDashboard() {
     };
 
     // ============================================================================
-    // VIEW 1: LOGIN — memakai halaman login yang SAMA dengan sisi publik
+    // VIEW 1: LOGIN â€” memakai halaman login yang SAMA dengan sisi publik
     // ============================================================================
     if (!adminUser) {
         return (
@@ -2074,7 +2076,7 @@ export default function AdminDashboard() {
     const handleMarkMenuRead = (menuId, totalCount) => {
         setReadSidebarBadges((prev) => {
             const next = { ...prev, [menuId]: totalCount };
-            localStorage.setItem('assholihin_admin_read_badges', JSON.stringify(next));
+            storage.setItem('assholihin_admin_read_badges', JSON.stringify(next));
             return next;
         });
     };
@@ -2087,7 +2089,7 @@ export default function AdminDashboard() {
         if (nextOpen && notifications.length > 0) {
             const allIds = notifications.map((n) => n.id);
             setReadNotifIds(allIds);
-            localStorage.setItem('assholihin_admin_read_notifs', JSON.stringify(allIds));
+            storage.setItem('assholihin_admin_read_notifs', JSON.stringify(allIds));
         }
     };
 
@@ -2288,9 +2290,9 @@ export default function AdminDashboard() {
                 }
                 const nextApps = [snapshot, ...cotaApplications];
                 setCotaApplications(nextApps);
-                localStorage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
+                storage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
             } else if (entry.entity === 'pembayaran') {
-                localStorage.setItem('assholihin_payment_settings', JSON.stringify(snapshot));
+                storage.setItem('assholihin_payment_settings', JSON.stringify(snapshot));
                 const restored = readPaymentSettings();
                 setPaymentSettings(restored);
                 setQrisForm({ ...restored.qris });
@@ -2507,7 +2509,7 @@ export default function AdminDashboard() {
                                     <span>Cari cepat menu...</span>
                                 </span>
                                 <kbd className="font-mono text-[10px] font-semibold bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-500 shadow-2xs">
-                                    ⌘K
+                                    âŒ˜K
                                 </kbd>
                             </button>
 
@@ -2655,7 +2657,7 @@ export default function AdminDashboard() {
                                                 <CommandLineIcon className="w-4 h-4 text-slate-500" />
                                                 <span>Command Palette</span>
                                             </span>
-                                            <kbd className="text-[10px] text-slate-400">⌘K</kbd>
+                                            <kbd className="text-[10px] text-slate-400">âŒ˜K</kbd>
                                         </button>
                                         <div className="h-px bg-slate-100 my-1" />
                                         <button
@@ -2723,7 +2725,7 @@ export default function AdminDashboard() {
                                                     <Icon className="w-4 h-4 text-primary" />
                                                     <span>{item.label}</span>
                                                 </span>
-                                                <span className="text-[10px] text-slate-400">Pilih →</span>
+                                                <span className="text-[10px] text-slate-400">Pilih â†’</span>
                                             </button>
                                         );
                                     })}
@@ -2930,7 +2932,7 @@ export default function AdminDashboard() {
                                                                 </span>
                                                             </p>
                                                             <p className="text-[11px] text-slate-500 truncate">
-                                                                {item.program} • {item.method}
+                                                                {item.program} â€¢ {item.method}
                                                             </p>
                                                         </div>
                                                         <div className="text-right shrink-0">
@@ -3850,7 +3852,7 @@ export default function AdminDashboard() {
                                                                         selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak,
                                                                         selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak,
                                                                         selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak
-                                                                    ].filter(Boolean).join(' • ') || '-'}
+                                                                    ].filter(Boolean).join(' â€¢ ') || '-'}
                                                                 </span>
                                                             </div>
                                                             <div className="py-2.5 flex justify-between gap-3">
@@ -4177,7 +4179,7 @@ export default function AdminDashboard() {
                                                                     <div>
                                                                         <span className="font-bold text-slate-900 block">{app.namaLengkap}</span>
                                                                         <span className="text-xs text-slate-500">
-                                                                            {app.usia} Thn • WA: {maskWaCrypto(app.whatsapp)}
+                                                                            {app.usia} Thn â€¢ WA: {maskWaCrypto(app.whatsapp)}
                                                                         </span>
                                                                         <span className="text-[11px] text-slate-500 block">
                                                                             Dokumen: {countUploadedDocuments(app)}/{ADOPTION_DOCUMENTS.length} berkas
@@ -4675,7 +4677,7 @@ export default function AdminDashboard() {
                                                             Saat ini: {formatIDR(current.collected)} dari{' '}
                                                             {current.donors} donatur
                                                             {current.pendingAmount > 0
-                                                                ? ` • Menunggu verifikasi: ${formatIDR(current.pendingAmount)}`
+                                                                ? ` â€¢ Menunggu verifikasi: ${formatIDR(current.pendingAmount)}`
                                                                 : ''}
                                                         </span>
                                                     );
@@ -4759,7 +4761,7 @@ export default function AdminDashboard() {
                                                                 <p className="text-[11px] text-emerald-700 mt-2 font-medium">
                                                                     Terkumpul otomatis dari {item.donationsCount || 0} donasi terverifikasi
                                                                     {item.pendingAmount > 0
-                                                                        ? ` • + ${formatIDR(item.pendingAmount)} (${item.pendingCount} pengajuan) menunggu verifikasi`
+                                                                        ? ` â€¢ + ${formatIDR(item.pendingAmount)} (${item.pendingCount} pengajuan) menunggu verifikasi`
                                                                         : ''}
                                                                 </p>
                                                             </div>
@@ -5111,8 +5113,8 @@ export default function AdminDashboard() {
                                                                 </p>
                                                                 <p className="text-[11px] text-slate-500 mt-1">
                                                                     {ENTITY_LABELS[h.entity] || h.entity}
-                                                                    {h.entityId ? ` • ID: ${h.entityId}` : ''} •{' '}
-                                                                    {formatHistoryTime(h.timestamp)} • oleh {h.actor || 'Admin'}
+                                                                    {h.entityId ? ` â€¢ ID: ${h.entityId}` : ''} â€¢{' '}
+                                                                    {formatHistoryTime(h.timestamp)} â€¢ oleh {h.actor || 'Admin'}
                                                                 </p>
                                                             </div>
                                                         </div>
@@ -5190,7 +5192,7 @@ export default function AdminDashboard() {
                                                 Yayasan Assholihin Candimulyo Jombang
                                             </h2>
                                             <p className="text-xs text-slate-500">
-                                                LKSA Panti Asuhan As-Sholihin • Rekapitulasi Kas & Donasi Terverifikasi
+                                                LKSA Panti Asuhan As-Sholihin â€¢ Rekapitulasi Kas & Donasi Terverifikasi
                                             </p>
                                         </div>
                                     </div>

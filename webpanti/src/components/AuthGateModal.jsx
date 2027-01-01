@@ -1,9 +1,10 @@
+import { getSessionItem } from '../lib/session';
 import { useNavigate } from 'react-router-dom';
 import { LockClosedIcon, XMarkIcon } from '@heroicons/react/24/outline';
 
 export function isDonorLoggedIn() {
     try {
-        return !!localStorage.getItem('assholihin_auth_session');
+        return !!getSessionItem('assholihin_auth_session');
     } catch {
         return false;
     }

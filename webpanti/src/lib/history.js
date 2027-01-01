@@ -1,12 +1,13 @@
 // ============================================================================
 // Riwayat / jejak audit seluruh data aplikasi.
 // Setiap aksi tambah, ubah, hapus, verifikasi, dan pulihkan dicatat di
-// localStorage `assholihin_data_history` (ikut tersinkron ke server lewat
-// event `assholihin-data-updated`). Data yang dihapus tidak hilang tanpa jejak:
-// snapshot sebelum perubahan disimpan pada entri riwayat.
+// TiDB (tabel app_kv_store, key `assholihin_data_history`). Data yang dihapus
+// tidak hilang tanpa jejak: snapshot sebelum perubahan disimpan pada entri
+// riwayat.
 // ============================================================================
 
 import { readJson } from './appData';
+import { storage } from './tidbStorage';
 
 export const HISTORY_KEY = 'assholihin_data_history';
 const MAX_ENTRIES = 400;
@@ -31,7 +32,7 @@ export const ACTION_LABELS = {
 };
 
 // Field besar (gambar base64 / berkas) tidak disimpan di riwayat agar kuota
-// localStorage tidak penuh, tetapi jejaknya tetap dicatat.
+// TiDB tetap ringan, tetapi jejaknya tetap dicatat.
 const SKIP_KEYS = new Set([
     'proofImage',
     'dokumenUploads',
@@ -44,7 +45,7 @@ function sanitizeSnapshot(value, depth = 0) {
     if (depth > 4) return '[objek]';
     if (typeof value === 'string') {
         if (value.startsWith('data:')) return `[berkas data ${value.length} karakter]`;
-        return value.length > 400 ? `${value.slice(0, 400)}…` : value;
+        return value.length > 400 ? `${value.slice(0, 400)}â€¦` : value;
     }
     if (typeof value === 'number' || typeof value === 'boolean') return value;
     if (Array.isArray(value)) {
@@ -79,7 +80,7 @@ export function logHistory({
     actor = 'Admin',
     meta = null
 }) {
-    if (typeof window === 'undefined' || !window.localStorage) return null;
+    if (typeof window === 'undefined') return null;
     const entry = {
         id: `HIS-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
         timestamp: new Date().toISOString(),
@@ -96,15 +97,8 @@ export function logHistory({
     try {
         const list = readHistory();
         let next = [entry, ...list].slice(0, MAX_ENTRIES);
-        // Pastikan muat di localStorage; jika penuh buang entri paling lama.
-        for (let attempt = 0; attempt < 5; attempt += 1) {
-            try {
-                window.localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-                break;
-            } catch {
-                next = next.slice(0, Math.max(10, Math.floor(next.length * 0.7)));
-            }
-        }
+        // Batasi jumlah entri agar payload ke TiDB tetap wajar.
+        storage.setItem(HISTORY_KEY, JSON.stringify(next));
         window.dispatchEvent(new Event('assholihin-history-log-updated'));
         window.dispatchEvent(new Event('assholihin-data-updated'));
     } catch {

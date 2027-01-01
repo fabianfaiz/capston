@@ -3,7 +3,7 @@ import { readAnak, readKas, readDonations, computeKeuangan, subscribeData } from
 
 /**
  * Hook data publik. Sumber datanya SAMA dengan Dashboard Admin
- * (localStorage yang disinkronkan ke server), lalu dihitung dengan
+ * (TiDB melalui API /api/kv), lalu dihitung dengan
  * fungsi computeKeuangan yang juga dipakai admin, sehingga angka di
  * halaman publik selalu identik dengan data admin.
  */

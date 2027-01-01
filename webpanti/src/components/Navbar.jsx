@@ -1,3 +1,4 @@
+import { getSessionItem } from '../lib/session';
 import { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
@@ -26,7 +27,7 @@ export default function Navbar({ onDonateClick }) {
     useEffect(() => {
         const checkAuth = () => {
             try {
-                const raw = localStorage.getItem('assholihin_auth_session');
+                const raw = getSessionItem('assholihin_auth_session');
                 setLoggedUser(raw ? JSON.parse(raw) : null);
             } catch {
                 setLoggedUser(null);

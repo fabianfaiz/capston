@@ -1,3 +1,4 @@
+import { getSessionItem } from '../lib/session';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -36,7 +37,7 @@ function formatCountdown(ms) {
 export default function RiwayatPage() {
     const [authUser, setAuthUser] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_auth_session');
+            const raw = getSessionItem('assholihin_auth_session');
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -48,7 +49,7 @@ export default function RiwayatPage() {
     useEffect(() => {
         const syncAuth = () => {
             try {
-                const raw = localStorage.getItem('assholihin_auth_session');
+                const raw = getSessionItem('assholihin_auth_session');
                 setAuthUser(raw ? JSON.parse(raw) : null);
             } catch {
                 setAuthUser(null);

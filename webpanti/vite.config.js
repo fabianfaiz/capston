@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import crypto from 'crypto'
+import mysql from 'mysql2/promise'
 
 const DEFAULT_MIDTRANS_SERVER_KEY = ['Mid', 'server', 'kpk1coOv1VAbEYHxbi6ckMF1'].join('-');
 const SNAP_URL = 'https://app.sandbox.midtrans.com/snap/v1/transactions';
@@ -388,6 +389,130 @@ function midtransDevPlugin(serverKey) {
     };
 }
 
+// Dev API pengganti /api/kv (Vercel Serverless) agar `npm run dev` tetap
+// menyimpan seluruh data ke TiDB, bukan localStorage.
+function tidbKvDevPlugin(env) {
+    const dbPort = parseInt(env.DB_PORT || process.env.DB_PORT || '3306', 10);
+    const useSsl = env.DB_SSL === 'true' || process.env.DB_SSL === 'true' || dbPort === 4000;
+    const dbConfig = {
+        host: env.DB_HOST || process.env.DB_HOST,
+        port: dbPort,
+        database: env.DB_DATABASE || env.DB_NAME || process.env.DB_DATABASE || process.env.DB_NAME,
+        user: env.DB_USERNAME || env.DB_USER || process.env.DB_USERNAME || process.env.DB_USER,
+        password: env.DB_PASSWORD ?? process.env.DB_PASSWORD,
+        waitForConnections: true,
+        connectionLimit: 10,
+        ...(useSsl ? { ssl: { minVersion: 'TLSv1.2', rejectUnauthorized: true } } : {})
+    };
+
+    let pool = null;
+    const getPool = () => {
+        if (!pool) pool = mysql.createPool(dbConfig);
+        return pool;
+    };
+    const ensureTable = async () => {
+        await getPool().query(`
+            CREATE TABLE IF NOT EXISTS app_kv_store (
+                kv_key VARCHAR(120) NOT NULL,
+                kv_value LONGTEXT,
+                updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (kv_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+        `);
+    };
+    const readRawBody = (req) =>
+        new Promise((resolve, reject) => {
+            let body = '';
+            req.on('data', (chunk) => {
+                body += chunk;
+            });
+            req.on('end', () => resolve(body));
+            req.on('error', reject);
+        });
+
+    return {
+        name: 'tidb-kv-dev',
+        configureServer(server) {
+            server.middlewares.use(async (req, res, next) => {
+                if (!req.url || !req.url.startsWith('/api/kv')) return next();
+                res.setHeader('Content-Type', 'application/json');
+                if (req.method === 'OPTIONS') {
+                    res.statusCode = 204;
+                    res.end();
+                    return;
+                }
+                const send = (status, payload) => {
+                    res.statusCode = status;
+                    res.end(JSON.stringify(payload));
+                };
+                if (!dbConfig.host || !dbConfig.database || !dbConfig.user) {
+                    return send(503, { ok: false, error: 'DB TiDB belum dikonfigurasi di .env' });
+                }
+                try {
+                    const url = new URL(req.url, 'http://localhost');
+                    const action = url.searchParams.get('action') || '';
+                    if (action === 'health') {
+                        await ensureTable();
+                        return send(200, { ok: true, database: dbConfig.database });
+                    }
+                    if (action === 'all') {
+                        await ensureTable();
+                        const [rows] = await getPool().query(
+                            'SELECT kv_key, kv_value FROM app_kv_store ORDER BY kv_key ASC'
+                        );
+                        return send(200, {
+                            ok: true,
+                            items: (rows || []).map((row) => ({
+                                key: row.kv_key,
+                                value: row.kv_value
+                            }))
+                        });
+                    }
+                    if (action === 'kv') {
+                        const key = String(url.searchParams.get('key') || '');
+                        if (!key) return send(400, { ok: false, error: 'Missing key' });
+                        await ensureTable();
+                        if (req.method === 'GET') {
+                            const [rows] = await getPool().query(
+                                'SELECT kv_value FROM app_kv_store WHERE kv_key = ?',
+                                [key]
+                            );
+                            if (!rows.length) return send(200, { ok: true, data: null });
+                            try {
+                                return send(200, { ok: true, data: JSON.parse(rows[0].kv_value) });
+                            } catch {
+                                return send(200, { ok: true, data: rows[0].kv_value });
+                            }
+                        }
+                        if (req.method === 'DELETE') {
+                            await getPool().query('DELETE FROM app_kv_store WHERE kv_key = ?', [key]);
+                            return send(200, { ok: true });
+                        }
+                        if (req.method === 'POST') {
+                            const rawBody = await readRawBody(req);
+                            await getPool().query(
+                                `INSERT INTO app_kv_store (kv_key, kv_value)
+                                 VALUES (?, ?)
+                                 ON DUPLICATE KEY UPDATE kv_value = VALUES(kv_value)`,
+                                [key, rawBody]
+                            );
+                            return send(200, { ok: true });
+                        }
+                    }
+                    return send(404, { ok: false, error: 'Unknown action' });
+                } catch (err) {
+                    console.error('Dev API kv error:', err);
+                    return send(500, {
+                        ok: false,
+                        error: err?.code || 'Database error',
+                        message: err?.message || String(err)
+                    });
+                }
+            });
+        }
+    };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
@@ -397,7 +522,8 @@ export default defineConfig(({ mode }) => {
     return {
         plugins: [
             react(),
-            midtransDevPlugin(serverKey)
+            midtransDevPlugin(serverKey),
+            tidbKvDevPlugin(env)
         ],
         base: isLaravelEmbed ? '/landing-assets/' : '/',
         build: {

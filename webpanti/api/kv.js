@@ -28,6 +28,20 @@ export default async function handler(req, res) {
             });
         }
 
+        if (action === 'all') {
+            await ensureTable();
+            const rows = await query(
+                'SELECT kv_key, kv_value FROM app_kv_store ORDER BY kv_key ASC'
+            );
+            return res.status(200).json({
+                ok: true,
+                items: (Array.isArray(rows) ? rows : []).map((row) => ({
+                    key: row.kv_key,
+                    value: row.kv_value
+                }))
+            });
+        }
+
         if (action === 'kv') {
             const key = String(req.query?.key || '');
             if (!key) {
@@ -35,6 +49,11 @@ export default async function handler(req, res) {
             }
 
             await ensureTable();
+
+            if (req.method === 'DELETE') {
+                await query('DELETE FROM app_kv_store WHERE kv_key = ?', [key]);
+                return res.status(200).json({ ok: true });
+            }
 
             if (req.method === 'GET') {
                 const row = await queryOne(

@@ -1,3 +1,5 @@
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem } from '../lib/session';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -20,7 +22,7 @@ const STEPS = [
     { id: 2, title: 'Data Pemohon & Dokumen' }
 ];
 
-// Batas ukuran berkas yang diunggah agar aman terhadap kuota localStorage.
+// Batas ukuran berkas yang diunggah agar aman terhadap kuota storage.
 const MAX_PDF_BYTES = 1.5 * 1024 * 1024; // PDF maks. 1,5 MB per berkas
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // gambar besar akan dikompres otomatis
 const MAX_TOTAL_CHARS = 3.6 * 1024 * 1024; // total data URL seluruh dokumen
@@ -33,7 +35,7 @@ const readFileAsDataUrl = (file) =>
         reader.readAsDataURL(file);
     });
 
-// Kompres foto dokumen (KTP/KK/SKCK dsb.) agar muat di localStorage dan tetap terbaca.
+// Kompres foto dokumen (KTP/KK/SKCK dsb.) agar muat di storage dan tetap terbaca.
 const compressImageFile = async (file) => {
     const raw = await readFileAsDataUrl(file);
     try {
@@ -94,8 +96,8 @@ function AdoptionForm() {
     const [forceNew, setForceNew] = useState(false);
     const readOwnApp = () => {
         try {
-            const session = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
-            const list = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
+            const session = JSON.parse(getSessionItem('assholihin_auth_session') || 'null');
+            const list = JSON.parse(storage.getItem('assholihin_adoption_applications') || '[]');
             if (!session || !Array.isArray(list)) return null;
             return (
                 list.find(
@@ -240,7 +242,7 @@ function AdoptionForm() {
 
         const sessionUser = (() => {
             try {
-                return JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+                return JSON.parse(getSessionItem('assholihin_auth_session') || 'null');
             } catch {
                 return null;
             }
@@ -272,9 +274,9 @@ function AdoptionForm() {
 
         try {
             const existing = JSON.parse(
-                localStorage.getItem('assholihin_adoption_applications') || '[]'
+                storage.getItem('assholihin_adoption_applications') || '[]'
             );
-            localStorage.setItem(
+            storage.setItem(
                 'assholihin_adoption_applications',
                 JSON.stringify([payload, ...(Array.isArray(existing) ? existing : [])])
             );
