@@ -5,6 +5,9 @@
 -- 2. Sistem Informasi & Dashboard Admin (Laravel 11 + Payment Gateway DOKU/Midtrans)
 -- ============================================================================
 
+-- Pilih database tujuan (sesuaikan nama database di TiDB jika berbeda)
+USE `capston`;
+
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 

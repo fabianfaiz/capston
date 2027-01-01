@@ -35,6 +35,17 @@ const PREDEFINED_AMOUNTS = [
     { label: 'Rp 1.000.000', value: 1000000 }
 ];
 
+// Ambil id akun donatur yang sedang login. Dipakai untuk mengikat donasi ke akun
+// (bukan hanya email/WA yang bisa diubah-ubah di form).
+const getCurrentUserId = () => {
+    try {
+        const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+        return u?.id ?? '';
+    } catch {
+        return '';
+    }
+};
+
 const formatIDR = (val) =>
     new Intl.NumberFormat('id-ID', {
         style: 'currency',
@@ -178,8 +189,10 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const createManualOrder = (methodLabel, methodType, extraMeta = {}) => {
         const orderId = extraMeta.orderId || makeOrderId('DONASI');
         const nowIso = new Date().toISOString();
+        const currentUserId = getCurrentUserId();
         const metaObj = {
             order_id: orderId,
+            userId: currentUserId,
             mode: 'manual',
             payment_method: methodType === 'bank' ? 'TRANSFER BANK' : 'QRIS',
             method: methodLabel,
@@ -203,6 +216,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         const existing = readDonationHistory().find((d) => String(d.id) === String(orderId));
         const entry = {
             id: orderId,
+            userId: currentUserId,
             donorName,
             email: donorEmail,
             no_wa: formData.no_wa || '',
@@ -275,8 +289,10 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         const orderId = makeOrderId('DONASI');
         const nowIso = new Date().toISOString();
         const expiresAtIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+        const currentUserId = getCurrentUserId();
         const metaObj = {
             order_id: orderId,
+            userId: currentUserId,
             mode: 'gateway',
             customer_name: donorName,
             customer_email: donorEmail,
@@ -299,14 +315,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
 
         // Catat pengajuan lebih dulu agar admin selalu mendeteksi donasi yang masuk,
         // walaupun gateway otomatis sedang tidak tersedia.
-        const currentUserId = (() => {
-            try {
-                const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
-                return u?.id ?? '';
-            } catch {
-                return '';
-            }
-        })();
         upsertDonation(
             {
                 id: orderId,
@@ -372,14 +380,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                     upsertDonation(
                         {
                             id: gatewayOrderId,
-                            userId: (() => {
-                                try {
-                                    const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
-                                    return u?.id ?? '';
-                                } catch {
-                                    return '';
-                                }
-                            })(),
+                            userId: currentUserId,
                             donorName,
                             email: donorEmail,
                             no_wa: formData.no_wa || '',
