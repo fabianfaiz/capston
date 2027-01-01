@@ -14,10 +14,17 @@ export default function useLandingData() {
         const donations = readDonations();
 
         const all = computeKeuangan({ kasList, donations });
-        const yearToUse = selectedYear || all.latestYear || new Date().getFullYear();
+        const fallbackYear = all.latestYear || new Date().getFullYear();
+        // Jika tahun terpilih tidak tersedia (mis. data baru selesai dimuat),
+        // otomatis pakai tahun terbaru yang punya data agar grafik tidak kosong.
+        const yearToUse =
+            selectedYear && all.availableYears.includes(Number(selectedYear))
+                ? Number(selectedYear)
+                : fallbackYear;
         const perYear = computeKeuangan({ kasList, donations, year: yearToUse });
 
         return {
+            resolvedYear: yearToUse,
             stats: {
                 anak: anakList.length,
                 total_keuangan: all.saldo,
@@ -46,6 +53,13 @@ export default function useLandingData() {
         const unsubscribe = subscribeData(refresh);
         return unsubscribe;
     }, [year, buildData]);
+
+    // Sinkronkan tahun terpilih dengan tahun yang benar-benar tersedia setelah data dimuat.
+    useEffect(() => {
+        if (data.resolvedYear && data.resolvedYear !== year) {
+            setYear(data.resolvedYear);
+        }
+    }, [data.resolvedYear, year]);
 
     const formatCurrency = (value) => {
         return new Intl.NumberFormat('id-ID', {

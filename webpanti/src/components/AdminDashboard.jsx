@@ -242,6 +242,7 @@ export default function AdminDashboard() {
     const [isSaving, setIsSaving] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [statusFilter, setStatusFilter] = useState('ALL');
+    const [chartYear, setChartYear] = useState(null);
 
     // Form States
     const [showAnakForm, setShowAnakForm] = useState(false);
@@ -1246,11 +1247,25 @@ export default function AdminDashboard() {
     const keuangan = computeKeuangan({ kasList, donations: donationList });
     // Progres tiap program dihitung dari donasi terverifikasi (sama dengan halaman publik)
     const programListWithProgress = applyProgramProgress(programList, donationList);
+    const availableChartYears = keuangan.availableYears.length
+        ? keuangan.availableYears
+        : [keuangan.latestYear];
+    const activeChartYear =
+        chartYear && availableChartYears.includes(Number(chartYear))
+            ? Number(chartYear)
+            : keuangan.latestYear;
     const keuanganChart = computeKeuangan({
         kasList,
         donations: donationList,
-        year: keuangan.latestYear
+        year: activeChartYear
     });
+    const formatCompactIDR = (value) => {
+        const num = Number(value) || 0;
+        if (num >= 1000000000) return `${(num / 1000000000).toFixed(1)} M`;
+        if (num >= 1000000) return `${(num / 1000000).toFixed(1)} jt`;
+        if (num >= 1000) return `${Math.round(num / 1000)} rb`;
+        return formatIDR(num);
+    };
     const basePemasukan = keuangan.totalPemasukan;
     const basePengeluaran = keuangan.totalPengeluaran;
     const saldoAkhir = keuangan.saldo;
@@ -2232,7 +2247,9 @@ export default function AdminDashboard() {
                 backgroundColor: 'rgba(13, 107, 65, 0.1)',
                 borderWidth: 2,
                 fill: true,
-                tension: 0.35
+                tension: 0.35,
+                pointRadius: 3,
+                pointHoverRadius: 5
             },
             {
                 label: 'Realisasi Belanja Operasional',
@@ -2242,9 +2259,56 @@ export default function AdminDashboard() {
                 borderWidth: 2,
                 borderDash: [4, 4],
                 fill: false,
-                tension: 0.35
+                tension: 0.35,
+                pointRadius: 3,
+                pointHoverRadius: 5
             }
         ]
+    };
+
+    const chartOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+            legend: {
+                position: 'top',
+                align: 'end',
+                labels: { usePointStyle: true, boxWidth: 8, padding: 14, font: { size: 11, weight: '600' } }
+            },
+            tooltip: {
+                mode: 'index',
+                intersect: false,
+                backgroundColor: '#0f172a',
+                titleColor: '#f8fafc',
+                bodyColor: '#e2e8f0',
+                padding: 12,
+                cornerRadius: 8,
+                callbacks: {
+                    label: (context) => {
+                        const label = context.dataset.label || '';
+                        const value = context.parsed?.y ?? 0;
+                        return `${label}: ${formatIDR(value)}`;
+                    }
+                }
+            }
+        },
+        scales: {
+            x: {
+                grid: { display: false },
+                ticks: { font: { size: 11 }, color: '#64748b' }
+            },
+            y: {
+                beginAtZero: true,
+                border: { display: false },
+                grid: { color: '#f1f5f9' },
+                ticks: {
+                    callback: (value) => formatCompactIDR(value),
+                    font: { size: 11 },
+                    color: '#64748b'
+                }
+            }
+        }
     };
 
     const filteredDonations = donationList.filter((d) => {
@@ -2823,18 +2887,25 @@ export default function AdminDashboard() {
                                                 Data terhubung dengan grafik halaman transparansi publik
                                             </p>
                                         </div>
-                                        <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
-                                            Tahun Buku 2026
-                                        </span>
+                                        <div className="flex items-center gap-2">
+                                            <select
+                                                value={activeChartYear}
+                                                onChange={(e) => setChartYear(Number(e.target.value))}
+                                                aria-label="Pilih tahun buku grafik"
+                                                className="px-2.5 py-1 rounded-md bg-white text-emerald-700 text-[11px] font-bold border border-emerald-200 focus:outline-none focus:border-primary cursor-pointer"
+                                            >
+                                                {availableChartYears.map((yr) => (
+                                                    <option key={yr} value={yr}>
+                                                        Tahun Buku {yr}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
                                     </div>
                                     <div className="h-72">
                                         <Line
                                             data={chartDataConfig}
-                                            options={{
-                                                responsive: true,
-                                                maintainAspectRatio: false,
-                                                plugins: { legend: { position: 'top' } }
-                                            }}
+                                            options={chartOptions}
                                         />
                                     </div>
                                 </div>

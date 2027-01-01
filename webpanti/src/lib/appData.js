@@ -822,12 +822,23 @@ export function parseDateParts(value) {
     let m = str.match(/^(\d{4})-(\d{1,2})/);
     if (m) return { year: Number(m[1]), month: Number(m[2]) - 1 };
 
-    // Indonesia: "05 Nov 2026", "5 November 2026", "05/11/2026"
+    // Indonesia: "05 Nov 2026", "5 November 2026", "05/11/2026", "05-11-2026"
     m = str.match(/^(\d{1,2})[\s\-/]+([A-Za-z]+)[\s\-/]+(\d{4})/);
     if (m) {
         const key = m[2].toLowerCase().slice(0, 3);
         if (Object.prototype.hasOwnProperty.call(MONTH_MAP, key)) {
             return { year: Number(m[3]), month: MONTH_MAP[key] };
+        }
+    }
+
+    // Format angka Indonesia (dd/mm/yyyy atau dd-mm-yyyy)
+    m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (m) {
+        const day = Number(m[1]);
+        const month = Number(m[2]) - 1;
+        const year = Number(m[3]);
+        if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
+            return { year, month };
         }
     }
 
