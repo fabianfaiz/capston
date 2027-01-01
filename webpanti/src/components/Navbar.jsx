@@ -92,7 +92,7 @@ export default function Navbar({ onDonateClick }) {
                                     className={clsx(
                                         'px-3.5 py-1.5 rounded-lg text-sm font-semibold border transition-all',
                                         active
-                                            ? 'bg-emerald-50 text-primary border-emerald-200/80 shadow-2xs'
+                                            ? 'bg-primary text-white border-slate-900 shadow-sm'
                                             : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-primary'
                                     )}
                                 >
@@ -164,7 +164,7 @@ export default function Navbar({ onDonateClick }) {
                                         className={clsx(
                                             'px-3 py-2 rounded-lg text-sm font-semibold',
                                             active
-                                                ? 'bg-emerald-50 text-primary'
+                                                ? 'bg-primary text-white border border-slate-900 shadow-sm'
                                                 : 'text-slate-700 hover:bg-slate-50 hover:text-primary'
                                         )}
                                         onClick={() => setIsOpen(false)}

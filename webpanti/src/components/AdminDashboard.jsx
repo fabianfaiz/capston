@@ -3115,6 +3115,13 @@ export default function AdminDashboard() {
                                                 const itemStatus = String(item.status || '').toLowerCase();
                                                 const isPaid =
                                                     itemStatus.includes('berhasil') || itemStatus.includes('settlement');
+                                                const isFailed =
+                                                    itemStatus.includes('batal') ||
+                                                    itemStatus.includes('gagal') ||
+                                                    itemStatus.includes('kedaluwarsa') ||
+                                                    itemStatus.includes('expired') ||
+                                                    itemStatus.includes('cancel') ||
+                                                    itemStatus.includes('failed');
                                                 return (
                                                     <tr key={item.id} className="hover:bg-slate-50/80">
                                                         <td className="py-3.5 pr-4 font-mono font-semibold text-slate-800">
@@ -3131,14 +3138,22 @@ export default function AdminDashboard() {
                                                         <td className="py-3.5 px-4 text-slate-600">{formatDonationMethod(item.method)}</td>
                                                         <td className="py-3.5 px-4">
                                                             <span
-                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${isPaid
-                                                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                                                    }`}
+                                                                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                                                                    isPaid
+                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                        : isFailed
+                                                                        ? 'bg-red-50 text-red-700 border-red-200'
+                                                                        : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                                }`}
                                                             >
                                                                 <span
-                                                                    className={`w-1.5 h-1.5 rounded-full ${isPaid ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
-                                                                        }`}
+                                                                    className={`w-1.5 h-1.5 rounded-full ${
+                                                                        isPaid
+                                                                            ? 'bg-emerald-500'
+                                                                            : isFailed
+                                                                            ? 'bg-red-500'
+                                                                            : 'bg-amber-500 animate-pulse'
+                                                                    }`}
                                                                 />
                                                                 {item.status}
                                                             </span>

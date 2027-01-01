@@ -1364,9 +1364,9 @@ export default function DonorPortal() {
                                                                         {formatDonationMethod(item.method)}
                                                                     </td>
                                                                     <td className="py-3.5 px-4">
-                                                                        <div className="flex flex-col items-start gap-1">
+                                                                        <div className="flex flex-col items-start gap-1.5">
                                                                             <span
-                                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                                                                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                                                                     isPaid
                                                                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                                                                         : isFailed
@@ -1393,7 +1393,7 @@ export default function DonorPortal() {
                                                                             </span>
 
                                                                             {!isPaid && !isFailed && !isManual && remainingMs !== null && remainingMs > 0 && (
-                                                                                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded">
+                                                                                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold font-mono tabular-nums text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                                                                                     <ClockIcon className="w-3.5 h-3.5" />
                                                                                     <span>Sisa waktu: {formatCountdown(remainingMs)}</span>
                                                                                 </span>
