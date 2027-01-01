@@ -33,6 +33,21 @@ function withAlpha(color, alpha) {
     return `rgba(15, 23, 42, ${alpha})`;
 }
 
+/**
+ * Gradasi area di bawah garis (efek bayangan) yang mengikuti tinggi grafik.
+ */
+export function makeAreaGradient(topColor, bottomColor) {
+    return (context) => {
+        const chart = context.chart;
+        const { ctx, chartArea } = chart || {};
+        if (!ctx || !chartArea) return topColor;
+        const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+        gradient.addColorStop(0, topColor);
+        gradient.addColorStop(1, bottomColor);
+        return gradient;
+    };
+}
+
 export const chartShadowPlugin = {
     id: 'assholihinChartShadow',
     beforeDatasetDraw(chart, args) {
@@ -40,10 +55,10 @@ export const chartShadowPlugin = {
         const dataset = chart.data.datasets?.[args.index];
         if (!ctx || !dataset) return;
         ctx.save();
-        ctx.shadowColor = withAlpha(dataset.borderColor || dataset.backgroundColor, 0.32);
-        ctx.shadowBlur = 12;
+        ctx.shadowColor = withAlpha(dataset.borderColor || dataset.backgroundColor, 0.45);
+        ctx.shadowBlur = 16;
         ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 5;
+        ctx.shadowOffsetY = 6;
     },
     afterDatasetDraw(chart) {
         chart.ctx?.restore();

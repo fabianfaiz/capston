@@ -1,5 +1,5 @@
 import { storage, isTiDBStorageHydrated } from '../lib/tidbStorage';
-import { chartShadowPlugin } from '../lib/chartShadowPlugin';
+import { chartShadowPlugin, makeAreaGradient } from '../lib/chartShadowPlugin';
 import { getSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -2244,12 +2244,15 @@ export default function AdminDashboard() {
                 label: 'Pemasukan Donasi & Kas',
                 data: keuanganChart.chart.income,
                 borderColor: '#0D6B41',
-                backgroundColor: 'rgba(13, 107, 65, 0.10)',
-                borderWidth: 2,
+                backgroundColor: makeAreaGradient(
+                    'rgba(13, 107, 65, 0.28)',
+                    'rgba(13, 107, 65, 0.02)'
+                ),
+                borderWidth: 3,
                 tension: 0.4,
                 fill: true,
-                pointRadius: 3,
-                pointHoverRadius: 6,
+                pointRadius: 4,
+                pointHoverRadius: 7,
                 pointBackgroundColor: '#0D6B41',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
@@ -2259,13 +2262,16 @@ export default function AdminDashboard() {
                 label: 'Realisasi Belanja Operasional',
                 data: keuanganChart.chart.expense,
                 borderColor: '#64748b',
-                backgroundColor: 'rgba(100, 116, 139, 0.06)',
-                borderWidth: 2,
+                backgroundColor: makeAreaGradient(
+                    'rgba(100, 116, 139, 0.22)',
+                    'rgba(100, 116, 139, 0.02)'
+                ),
+                borderWidth: 3,
                 borderDash: [4, 4],
                 tension: 0.4,
-                fill: false,
-                pointRadius: 3,
-                pointHoverRadius: 6,
+                fill: true,
+                pointRadius: 4,
+                pointHoverRadius: 7,
                 pointBackgroundColor: '#64748b',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,

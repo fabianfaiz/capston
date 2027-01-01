@@ -21,7 +21,7 @@ import {
 import useLandingData from '../hooks/useLandingData';
 import RecentDonations from './RecentDonations';
 import CountUp from './CountUp';
-import { chartShadowPlugin } from '../lib/chartShadowPlugin';
+import { chartShadowPlugin, makeAreaGradient } from '../lib/chartShadowPlugin';
 
 ChartJS.register(
     CategoryScale,
@@ -120,12 +120,15 @@ export default function Stats() {
                 label: 'Donasi & Kas Masuk',
                 data: chartData.income || [],
                 borderColor: '#0D6B41',
-                backgroundColor: 'rgba(13, 107, 65, 0.10)',
-                borderWidth: 2,
+                backgroundColor: makeAreaGradient(
+                    'rgba(13, 107, 65, 0.28)',
+                    'rgba(13, 107, 65, 0.02)'
+                ),
+                borderWidth: 3,
                 tension: 0.4,
                 fill: true,
-                pointRadius: 3,
-                pointHoverRadius: 6,
+                pointRadius: 4,
+                pointHoverRadius: 7,
                 pointBackgroundColor: '#0D6B41',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
@@ -135,13 +138,16 @@ export default function Stats() {
                 label: 'Realisasi Belanja Panti',
                 data: chartData.expense || [],
                 borderColor: '#64748b',
-                backgroundColor: 'rgba(100, 116, 139, 0.06)',
-                borderWidth: 2,
+                backgroundColor: makeAreaGradient(
+                    'rgba(100, 116, 139, 0.22)',
+                    'rgba(100, 116, 139, 0.02)'
+                ),
+                borderWidth: 3,
                 borderDash: [4, 4],
                 tension: 0.4,
-                fill: false,
-                pointRadius: 3,
-                pointHoverRadius: 6,
+                fill: true,
+                pointRadius: 4,
+                pointHoverRadius: 7,
                 pointBackgroundColor: '#64748b',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
