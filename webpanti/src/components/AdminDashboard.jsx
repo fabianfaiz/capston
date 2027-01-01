@@ -23,6 +23,7 @@ import {
     DEFAULT_GALLERY_ITEMS,
     DEFAULT_CAMPAIGNS,
     computeKeuangan,
+    getSelectableYears,
     isPaidStatus,
     readAnak,
     readKas,
@@ -1247,9 +1248,7 @@ export default function AdminDashboard() {
     const keuangan = computeKeuangan({ kasList, donations: donationList });
     // Progres tiap program dihitung dari donasi terverifikasi (sama dengan halaman publik)
     const programListWithProgress = applyProgramProgress(programList, donationList);
-    const availableChartYears = keuangan.availableYears.length
-        ? keuangan.availableYears
-        : [keuangan.latestYear];
+    const availableChartYears = getSelectableYears(keuangan.availableYears);
     const activeChartYear =
         chartYear && availableChartYears.includes(Number(chartYear))
             ? Number(chartYear)

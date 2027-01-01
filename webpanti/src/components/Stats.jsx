@@ -201,7 +201,7 @@ export default function Stats() {
                             onChange={(e) => setYear(Number(e.target.value))}
                             className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:border-primary"
                         >
-                            {(stats.available_years?.length ? stats.available_years : [2026, 2025, 2024]).map((yr) => (
+                            {stats.available_years.map((yr) => (
                                 <option key={yr} value={yr}>
                                     {yr}
                                 </option>

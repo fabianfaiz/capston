@@ -6,12 +6,40 @@
 // ============================================================================
 
 const API_ENDPOINT = '/api/kv';
-const INIT_TIMEOUT_MS = 10000;
+const INIT_TIMEOUT_MS = 15000;
+const BACKUP_KEY = 'assholihin_kv_backup_v1';
 
 const cache = new Map();
 const queues = new Map();
 let initPromise = null;
 let hydrated = false;
+let loadError = '';
+
+function readBackupItems() {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        const raw = localStorage.getItem(BACKUP_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+function saveBackupItems(items) {
+    try {
+        if (typeof localStorage === 'undefined') return;
+        if (!Array.isArray(items) || items.length === 0) return;
+        localStorage.setItem(BACKUP_KEY, JSON.stringify(items));
+    } catch {
+        // abaikan (storage penuh / mode privat)
+    }
+}
+
+export function getTiDBStorageError() {
+    return loadError;
+}
 
 function enqueueWrite(key, task) {
     const prev = queues.get(key) || Promise.resolve();
@@ -84,17 +112,36 @@ export function initTiDBStorage() {
                     cache.set(key, raw);
                 }
                 hydrated = true;
+                loadError = '';
+                saveBackupItems(json.items);
                 return;
-            } catch {
+            } catch (err) {
                 // Coba lagi setelah jeda singkat sebelum menyerah.
                 if (attempt < 2) {
                     await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
                 }
+                if (attempt === 2) {
+                    loadError = err?.message || 'Gagal memuat data dari server';
+                }
             }
         }
-        // Jika TiDB/API tetap tidak tersedia, aplikasi tetap tampil dengan data
-        // default, tetapi semua penulisan ke server ditahan (lihat storage.setItem)
-        // agar data yang sudah ada di TiDB tidak tertimpa data default kosong.
+        // Jika TiDB/API tetap tidak tersedia, pulihkan snapshot terakhir yang
+        // tersimpan di browser agar data tidak tampil kosong/hilang, tetapi
+        // semua penulisan ke server ditahan (hydrated=false) supaya data di
+        // TiDB tidak tertimpa data lama/default.
+        const backup = readBackupItems();
+        if (backup && backup.length > 0) {
+            cache.clear();
+            for (const item of backup) {
+                if (!item || item.key === undefined || item.key === null) continue;
+                const key = String(item.key);
+                const raw =
+                    typeof item.value === 'string'
+                        ? item.value
+                        : JSON.stringify(item.value ?? null);
+                cache.set(key, raw);
+            }
+        }
     })();
     return initPromise;
 }

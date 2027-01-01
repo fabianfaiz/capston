@@ -901,6 +901,23 @@ export function buildLedger(kasList, donations) {
     return ledger;
 }
 
+/**
+ * Daftar tahun yang bisa dipilih di grafik. Tahun yang benar-benar punya
+ * transaksi selalu muncul, ditambah tahun berjalan & tahun sebelumnya agar
+ * pilihan tidak tiba-tiba hilang saat data server belum/gagal termuat.
+ */
+export function getSelectableYears(years) {
+    const now = new Date();
+    const set = new Set();
+    (Array.isArray(years) ? years : []).forEach((y) => {
+        const n = Number(y);
+        if (Number.isFinite(n) && n > 2000) set.add(n);
+    });
+    set.add(now.getFullYear());
+    set.add(now.getFullYear() - 1);
+    return Array.from(set).sort((a, b) => b - a);
+}
+
 export function computeKeuangan({ kasList, donations, year } = {}) {
     const ledger = buildLedger(kasList, donations);
 

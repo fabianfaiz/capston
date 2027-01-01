@@ -1,5 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { readAnak, readKas, readDonations, computeKeuangan, subscribeData } from '../lib/appData';
+import {
+    readAnak,
+    readKas,
+    readDonations,
+    computeKeuangan,
+    getSelectableYears,
+    subscribeData
+} from '../lib/appData';
 
 /**
  * Hook data publik. Sumber datanya SAMA dengan Dashboard Admin
@@ -32,7 +39,7 @@ export default function useLandingData() {
                 pengeluaran: all.totalPengeluaran,
                 alokasi: all.alokasi,
                 year: yearToUse,
-                available_years: all.availableYears.length ? all.availableYears : [yearToUse]
+                available_years: getSelectableYears(all.availableYears)
             },
             chartData: perYear.chart
         };
