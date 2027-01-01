@@ -39,7 +39,7 @@ export const EMPTY_ADOPTION_FORM = {
 };
 
 // Pilihan preferensi anak di tahap 1 (tanpa opsi "Semua ...").
-export const PREF_CHILD_AGE_VALUES = Array.from({ length: 17 }, (_, i) => `${i + 1} Tahun`);
+export const PREF_CHILD_AGE_VALUES = ['Kurang dari 12 Tahun', 'Lebih dari 12 Tahun'];
 export const PREF_CHILD_GENDER_VALUES = ['Laki-laki', 'Perempuan'];
 export const PREF_CHILD_STATUS_VALUES = ['Yatim Piatu', 'Yatim', 'Piatu', 'Dhuafa'];
 
@@ -71,7 +71,7 @@ export function getAdoptionValidationErrors(app = {}) {
     if (!prefUsia) {
         push('prefUsiaAnak', 'Preferensi usia anak wajib dipilih.');
     } else if (!PREF_CHILD_AGE_VALUES.includes(prefUsia)) {
-        push('prefUsiaAnak', 'Preferensi usia anak tidak valid. Pilih usia dari daftar.');
+        push('prefUsiaAnak', 'Preferensi usia anak tidak valid. Pilih rentang usia dari daftar.');
     }
 
     const prefJk = String(app.prefJkAnak || '').trim();

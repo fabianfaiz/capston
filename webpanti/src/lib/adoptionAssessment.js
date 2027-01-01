@@ -398,13 +398,21 @@ function parseAgeRange(app) {
         }
         return null;
     }
-    if (pref.includes('bawah') || pref.includes('kurang dari') || pref.includes('sampai dengan')) {
+    if (pref.includes('bawah') || pref.includes('sampai dengan')) {
         const nums = pref.match(/\d+/);
         if (nums) return [0, Number(nums[0])];
     }
-    if (pref.includes('atas') || pref.includes('lebih dari')) {
+    if (pref.includes('kurang dari')) {
+        const nums = pref.match(/\d+/);
+        if (nums) return [0, Math.max(0, Number(nums[0]) - 1)];
+    }
+    if (pref.includes('atas')) {
         const nums = pref.match(/\d+/);
         if (nums) return [Number(nums[0]), 99];
+    }
+    if (pref.includes('lebih dari')) {
+        const nums = pref.match(/\d+/);
+        if (nums) return [Number(nums[0]) + 1, 99];
     }
     const nums = pref.match(/\d+/g) || [];
     if (nums.length >= 2) return [Number(nums[0]), Number(nums[1])];
