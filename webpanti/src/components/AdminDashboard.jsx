@@ -93,8 +93,7 @@ import {
     ChevronRightIcon,
     ChevronDownIcon,
     CommandLineIcon,
-    RectangleStackIcon,
-    ClockIcon
+    RectangleStackIcon
 } from '@heroicons/react/24/outline';
 
 ChartJS.register(
@@ -235,8 +234,6 @@ export default function AdminDashboard() {
     const [donationList, setDonationList] = useState(() => readDonationHistory());
 
     const [historyList, setHistoryList] = useState(() => readHistory());
-    const [historyEntityFilter, setHistoryEntityFilter] = useState('ALL');
-    const [historySearch, setHistorySearch] = useState('');
 
     const [isSyncingMidtrans, setIsSyncingMidtrans] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -1364,7 +1361,7 @@ export default function AdminDashboard() {
             after: null,
             actor: adminUser?.name || 'Admin'
         });
-        showToast(`Data anak "${nama}" berhasil dihapus (riwayat tersimpan di menu Riwayat Perubahan).`);
+        showToast(`Data anak "${nama}" berhasil dihapus (jejak tersimpan di notifikasi).`);
     };
 
     // Sinkronisasi otomatis Riwayat Donatur (Berhasil) ke Buku Kas sebagai MASUK.
@@ -1568,7 +1565,7 @@ export default function AdminDashboard() {
         setDonationList(readDonationHistory());
         showToast(
             removed
-                ? `Transaksi ${orderId} berhasil dihapus. Jejak & snapshot tersimpan di Riwayat Perubahan Data.`
+                ? `Transaksi ${orderId} berhasil dihapus. Jejak tersimpan di notifikasi.`
                 : `Transaksi ${orderId} tidak ditemukan.`
         );
     };
@@ -2049,13 +2046,49 @@ export default function AdminDashboard() {
         });
     };
 
-    const unreadBellCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length;
+    // Semua jejak perubahan data dialihkan menjadi notifikasi (bukan menu riwayat terpisah).
+    const entityMenuMap = {
+        anak: 'anak',
+        kas: 'kas',
+        program: 'programs',
+        galeri: 'gallery',
+        donasi: 'donations',
+        adopsi: 'pengajuan_adopsi'
+    };
+    const historyNotifications = historyList.slice(0, 30).map((h) => ({
+        id: h.id,
+        title: ENTITY_LABELS[h.entity] || h.entity || 'Perubahan Data',
+        message: h.summary || '-',
+        badge: ACTION_LABELS[h.action] || h.action || 'INFO',
+        status:
+            h.action === 'hapus'
+                ? 'danger'
+                : h.action === 'tambah'
+                    ? 'success'
+                    : h.action === 'verifikasi'
+                        ? 'paid'
+                        : 'info',
+        timestamp: h.timestamp,
+        menuId: entityMenuMap[h.entity] || 'overview',
+        isHistory: true
+    }));
+    const allNotifications = [
+        ...historyNotifications,
+        ...notifications.map((n) => ({
+            ...n,
+            badge: n.status === 'paid' ? 'LUNAS' : 'BARU',
+            menuId: 'donations',
+            isHistory: false
+        }))
+    ];
+
+    const unreadBellCount = allNotifications.filter((n) => !readNotifIds.includes(n.id)).length;
 
     const handleToggleBellDropdown = () => {
         const nextOpen = !showNotifDropdown;
         setShowNotifDropdown(nextOpen);
-        if (nextOpen && notifications.length > 0) {
-            const allIds = notifications.map((n) => n.id);
+        if (nextOpen && allNotifications.length > 0) {
+            const allIds = allNotifications.map((n) => n.id);
             setReadNotifIds(allIds);
             storage.setItem('assholihin_admin_read_notifs', JSON.stringify(allIds));
         }
@@ -2138,14 +2171,6 @@ export default function AdminDashboard() {
                     icon: DocumentChartBarIcon,
                     total: 0,
                     badge: 0
-                },
-                {
-                    id: 'riwayat',
-                    label: 'Riwayat Perubahan Data',
-                    shortcut: '9',
-                    icon: ClockIcon,
-                    total: historyList.length,
-                    badge: 0
                 }
             ]
         }
@@ -2192,103 +2217,6 @@ export default function AdminDashboard() {
         if (statusFilter === 'PENDING') return matchSearch && !isPaid;
         return matchSearch;
     });
-
-    const filteredHistory = historyList.filter((h) => {
-        const matchEntity = historyEntityFilter === 'ALL' || h.entity === historyEntityFilter;
-        const q = historySearch.trim().toLowerCase();
-        const matchSearch =
-            !q ||
-            String(h.summary || '').toLowerCase().includes(q) ||
-            String(h.entityId || '').toLowerCase().includes(q) ||
-            String(h.actor || '').toLowerCase().includes(q) ||
-            String(ENTITY_LABELS[h.entity] || '').toLowerCase().includes(q);
-        return matchEntity && matchSearch;
-    });
-
-    const handleRestoreHistory = (entry) => {
-        if (!entry || !entry.before) return;
-        const snapshot = entry.before;
-        const actor = adminUser?.name || 'Admin';
-        try {
-            if (entry.entity === 'anak') {
-                const exists = anakList.some((a) => String(a.id) === String(snapshot.id));
-                setAnakList((prev) =>
-                    exists
-                        ? prev.map((a) => (String(a.id) === String(snapshot.id) ? { ...a, ...snapshot } : a))
-                        : [{ ...snapshot }, ...prev]
-                );
-            } else if (entry.entity === 'kas') {
-                const exists = kasList.some((k) => String(k.id) === String(snapshot.id));
-                setKasList((prev) =>
-                    exists
-                        ? prev.map((k) => (String(k.id) === String(snapshot.id) ? { ...k, ...snapshot } : k))
-                        : [{ ...snapshot }, ...prev]
-                );
-            } else if (entry.entity === 'program') {
-                const exists = programList.some((p) => String(p.id) === String(snapshot.id));
-                setProgramList((prev) =>
-                    exists
-                        ? prev.map((p) => (String(p.id) === String(snapshot.id) ? { ...p, ...snapshot } : p))
-                        : [{ ...snapshot }, ...prev]
-                );
-            } else if (entry.entity === 'galeri') {
-                const existing = galleryList.find((g) => String(g.id) === String(snapshot.id)) || null;
-                const restored = {
-                    ...snapshot,
-                    // image_url tidak disimpan di snapshot riwayat; pertahankan gambar yang ada
-                    image_url: snapshot.image_url || existing?.image_url || ''
-                };
-                setGalleryList((prev) =>
-                    existing
-                        ? prev.map((g) => (String(g.id) === String(snapshot.id) ? { ...g, ...restored } : g))
-                        : [restored, ...prev]
-                );
-            } else if (entry.entity === 'donasi') {
-                upsertDonation(snapshot, {
-                    log: false
-                });
-                setDonationList(readDonationHistory());
-            } else if (entry.entity === 'adopsi') {
-                const existing =
-                    cotaApplications.find((c) => String(c.id) === String(snapshot.id)) || null;
-                const restored = existing
-                    ? {
-                          ...existing,
-                          ...snapshot,
-                          // dokumen unggahan tidak ikut di snapshot; jangan hilangkan dokumen yang ada
-                          dokumenUploads: existing.dokumenUploads || snapshot.dokumenUploads
-                      }
-                    : snapshot;
-                const nextApps = existing
-                    ? cotaApplications.map((c) =>
-                          String(c.id) === String(snapshot.id) ? restored : c
-                      )
-                    : [restored, ...cotaApplications];
-                setCotaApplications(nextApps);
-                if (adoptionApiModeRef.current) {
-                    upsertAdoptionApplication(restored).catch(() => {});
-                } else {
-                    storage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
-                }
-            } else {
-                showToast('Entitas riwayat ini belum mendukung pemulihan otomatis.');
-                return;
-            }
-            logHistory({
-                entity: entry.entity,
-                action: 'pulihkan',
-                entityId: snapshot.id || entry.entityId,
-                summary: `Memulihkan ${ENTITY_LABELS[entry.entity] || entry.entity} dari riwayat (${entry.id})`,
-                before: null,
-                after: snapshot,
-                actor,
-                meta: { restoredFromHistoryId: entry.id }
-            });
-            showToast('Data berhasil dipulihkan dari riwayat.');
-        } catch (err) {
-            showToast('Gagal memulihkan data dari riwayat.');
-        }
-    };
 
     const eligibleAdoptionCount = anakList.filter((a) => evaluateChildAdoptionAI(a).score >= 75).length;
 
@@ -2516,7 +2444,7 @@ export default function AdminDashboard() {
                                     <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-elevated z-50 overflow-hidden animate-fade-up">
                                         <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
                                             <span className="text-xs font-bold text-slate-900">
-                                                Notifikasi ({notifications.length})
+                                                Notifikasi ({allNotifications.length})
                                             </span>
                                             <button
                                                 type="button"
@@ -2527,17 +2455,19 @@ export default function AdminDashboard() {
                                             </button>
                                         </div>
                                         <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                                            {notifications.length === 0 ? (
+                                            {allNotifications.length === 0 ? (
                                                 <div className="p-6 text-center text-xs text-slate-400">
-                                                    Belum ada notifikasi transaksi baru.
+                                                    Belum ada notifikasi.
                                                 </div>
                                             ) : (
-                                                notifications.map((n) => (
+                                                allNotifications.map((n) => (
                                                     <div
                                                         key={n.id}
                                                         onClick={() => {
-                                                            setActiveMenu('donations');
-                                                            handleMarkMenuRead('donations', donationList.length);
+                                                            setActiveMenu(n.menuId || 'overview');
+                                                            if (!n.isHistory && n.menuId === 'donations') {
+                                                                handleMarkMenuRead('donations', donationList.length);
+                                                            }
                                                             setShowNotifDropdown(false);
                                                         }}
                                                         className="p-3.5 hover:bg-slate-50 cursor-pointer transition-colors"
@@ -2547,15 +2477,29 @@ export default function AdminDashboard() {
                                                                 {n.title}
                                                             </span>
                                                             <span
-                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${n.status === 'paid'
-                                                                    ? 'bg-emerald-50 text-emerald-700'
-                                                                    : 'bg-amber-50 text-amber-700'
+                                                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                                                    n.isHistory
+                                                                        ? n.status === 'danger'
+                                                                            ? 'bg-rose-50 text-rose-700'
+                                                                            : n.status === 'success'
+                                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                                : n.status === 'paid'
+                                                                                    ? 'bg-amber-50 text-amber-700'
+                                                                                    : 'bg-slate-100 text-slate-600'
+                                                                        : n.status === 'paid'
+                                                                            ? 'bg-emerald-50 text-emerald-700'
+                                                                            : 'bg-amber-50 text-amber-700'
                                                                     }`}
                                                             >
-                                                                {n.status === 'paid' ? 'LUNAS' : 'BARU'}
+                                                                {n.badge}
                                                             </span>
                                                         </div>
                                                         <p className="text-[11px] text-slate-600 mt-1">{n.message}</p>
+                                                        {n.isHistory && n.timestamp && (
+                                                            <p className="text-[10px] text-slate-400 mt-1">
+                                                                {formatHistoryTime(n.timestamp)}
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 ))
                                             )}
@@ -5229,154 +5173,6 @@ export default function AdminDashboard() {
                                         </div>
                                     )}
                                 </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* ==================================================================== */}
-                    {/* TAB: RIWAYAT PERUBAHAN DATA (AUDIT TRAIL / HISTORY) */}
-                    {/* ==================================================================== */}
-                    {activeMenu === 'riwayat' && (
-                        <div className="space-y-6">
-                            <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-card space-y-5">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-5">
-                                    <div>
-                                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
-                                            Jejak Audit &amp; Pemulihan
-                                        </span>
-                                        <h2 className="text-lg sm:text-xl font-heading font-bold text-slate-900">
-                                            Riwayat Perubahan Data ({historyList.length} Catatan)
-                                        </h2>
-                                        <p className="text-xs text-slate-500 mt-0.5">
-                                            Semua penambahan, perubahan, verifikasi, dan penghapusan data tercatat di sini.
-                                            Data yang dihapus tetap dapat dilihat dan dipulihkan dari snapshot tersimpan.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col lg:flex-row gap-3 justify-between">
-                                    <div className="flex flex-wrap gap-1.5">
-                                        {[
-                                            { id: 'ALL', label: 'Semua' },
-                                            ...Object.keys(ENTITY_LABELS).map((key) => ({
-                                                id: key,
-                                                label: ENTITY_LABELS[key]
-                                            }))
-                                        ].map((f) => (
-                                            <button
-                                                key={f.id}
-                                                type="button"
-                                                onClick={() => setHistoryEntityFilter(f.id)}
-                                                className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${historyEntityFilter === f.id
-                                                    ? 'bg-primary text-white border-primary'
-                                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                                    }`}
-                                            >
-                                                {f.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <div className="relative w-full lg:w-72">
-                                        <MagnifyingGlassIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                                        <input
-                                            type="text"
-                                            value={historySearch}
-                                            onChange={(e) => setHistorySearch(e.target.value)}
-                                            placeholder="Cari ringkasan, ID, atau aktor..."
-                                            className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-primary"
-                                        />
-                                    </div>
-                                </div>
-
-                                {filteredHistory.length === 0 ? (
-                                    <div className="p-10 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                                        Belum ada riwayat perubahan yang cocok dengan filter.
-                                    </div>
-                                ) : (
-                                    <div className="space-y-2.5">
-                                        {filteredHistory.map((h) => {
-                                            const actionStyle =
-                                                h.action === 'hapus'
-                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                    : h.action === 'tambah'
-                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                        : h.action === 'pulihkan'
-                                                            ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                                            : h.action === 'verifikasi'
-                                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                                                : 'bg-slate-100 text-slate-700 border-slate-200';
-                                            return (
-                                                <div
-                                                    key={h.id}
-                                                    className="p-4 rounded-xl border border-slate-200 bg-white hover:border-slate-300 transition-colors"
-                                                >
-                                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                                                        <div className="flex items-start gap-3 min-w-0">
-                                                            <span
-                                                                className={`mt-0.5 inline-flex shrink-0 px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase tracking-wide ${actionStyle}`}
-                                                            >
-                                                                {ACTION_LABELS[h.action] || h.action}
-                                                            </span>
-                                                            <div className="min-w-0">
-                                                                <p className="text-xs sm:text-sm font-semibold text-slate-900 break-words">
-                                                                    {h.summary}
-                                                                </p>
-                                                                <p className="text-[11px] text-slate-500 mt-1">
-                                                                    {ENTITY_LABELS[h.entity] || h.entity}
-                                                                    {h.entityId ? ` • ID: ${h.entityId}` : ''} •{' '}
-                                                                    {formatHistoryTime(h.timestamp)} • oleh {h.actor || 'Admin'}
-                                                                </p>
-                                                            </div>
-                                                        </div>
-                                                        {h.before && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleRestoreHistory(h)}
-                                                                className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                                                            >
-                                                                <ArrowPathIcon className="w-3.5 h-3.5" />
-                                                                <span>
-                                                                    {h.action === 'hapus'
-                                                                        ? 'Pulihkan Data'
-                                                                        : 'Pulihkan Versi Sebelumnya'}
-                                                                </span>
-                                                            </button>
-                                                        )}
-                                                    </div>
-                                                    {(h.before || h.after) && (
-                                                        <details className="mt-2 group">
-                                                            <summary className="cursor-pointer text-[11px] font-semibold text-primary select-none">
-                                                                Lihat detail snapshot
-                                                            </summary>
-                                                            <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                                {h.before && (
-                                                                    <div>
-                                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                                                                            Sebelum
-                                                                        </p>
-                                                                        <pre className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[10px] text-slate-700 overflow-auto max-h-52 whitespace-pre-wrap break-words">
-                                                                            {JSON.stringify(h.before, null, 2)}
-                                                                        </pre>
-                                                                    </div>
-                                                                )}
-                                                                {h.after && (
-                                                                    <div>
-                                                                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                                                                            Sesudah
-                                                                        </p>
-                                                                        <pre className="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100 text-[10px] text-slate-700 overflow-auto max-h-52 whitespace-pre-wrap break-words">
-                                                                            {JSON.stringify(h.after, null, 2)}
-                                                                        </pre>
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        </details>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
                             </div>
                         </div>
                     )}
