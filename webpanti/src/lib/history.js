@@ -45,7 +45,7 @@ function sanitizeSnapshot(value, depth = 0) {
     if (depth > 4) return '[objek]';
     if (typeof value === 'string') {
         if (value.startsWith('data:')) return `[berkas data ${value.length} karakter]`;
-        return value.length > 400 ? `${value.slice(0, 400)}â€¦` : value;
+        return value.length > 400 ? `${value.slice(0, 400)}…` : value;
     }
     if (typeof value === 'number' || typeof value === 'boolean') return value;
     if (Array.isArray(value)) {
@@ -99,8 +99,10 @@ export function logHistory({
         let next = [entry, ...list].slice(0, MAX_ENTRIES);
         // Batasi jumlah entri agar payload ke TiDB tetap wajar.
         storage.setItem(HISTORY_KEY, JSON.stringify(next));
+        // Cukup beri tahu pelanggan riwayat. Jangan memicu sinkronisasi ulang seluruh
+        // data dari storage di sini: aksi admin yang baru mengubah state tetapi belum
+        // sempat ditulis ke storage bisa tertimpa kembali oleh data lama.
         window.dispatchEvent(new Event('assholihin-history-log-updated'));
-        window.dispatchEvent(new Event('assholihin-data-updated'));
     } catch {
         // Jangan sampai kegagalan pencatatan riwayat menghentikan aksi utama.
     }

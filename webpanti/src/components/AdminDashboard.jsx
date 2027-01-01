@@ -131,6 +131,7 @@ export default function AdminDashboard() {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [toastMessage, setToastMessage] = useState('');
+    const toastTimerRef = useRef(null);
     const [notifications, setNotifications] = useState([]);
     const [showNotifDropdown, setShowNotifDropdown] = useState(false);
     const [showUserDropdown, setShowUserDropdown] = useState(false);
@@ -452,8 +453,18 @@ export default function AdminDashboard() {
 
     const showToast = (msg) => {
         setToastMessage(msg);
-        setTimeout(() => setToastMessage(''), 4000);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => {
+            setToastMessage('');
+            toastTimerRef.current = null;
+        }, 4000);
     };
+
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        };
+    }, []);
 
     const formatWaNumber = (raw) => {
         const digits = String(raw || '').replace(/[^0-9]/g, '');
@@ -464,7 +475,7 @@ export default function AdminDashboard() {
     const maskWaCrypto = (raw) => {
         const clean = String(raw || '').replace(/[^0-9]/g, '');
         if (clean.length <= 6) return clean || 'Belum diatur';
-        return `${clean.slice(0, 4)}â€¢â€¢â€¢â€¢${clean.slice(-4)}`;
+        return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
     };
 
     const getScoreBadgeClass = (pct) => {
@@ -989,7 +1000,7 @@ export default function AdminDashboard() {
                             const storedLast = storage.getItem('assholihin_last_notif_id');
                             if (newest.id && newest.id !== storedLast) {
                                 storage.setItem('assholihin_last_notif_id', newest.id);
-                                showToast(`ðŸ”” ${newest.title}: ${newest.message}`);
+                                showToast(`🔔 ${newest.title}: ${newest.message}`);
                             }
                         }
                     }
@@ -1084,7 +1095,7 @@ export default function AdminDashboard() {
                         statusUpdates.set(String(item.id), after);
                         if (item.status !== 'Berhasil' && newStatus === 'Berhasil') {
                             showToast(
-                                `âœ… Donasi ${after.donorName || 'Donatur'} (${item.id}) telah LUNAS!`
+                                `✅ Donasi ${after.donorName || 'Donatur'} (${item.id}) telah LUNAS!`
                             );
                             statusChangeLogs.push({ before: { ...item }, after });
                         }
@@ -1183,8 +1194,12 @@ export default function AdminDashboard() {
         if (!adminUser) return;
         syncMidtransOrders(true);
         const interval = setInterval(() => syncMidtransOrders(true), 3000);
-        window.addEventListener('storage', () => syncMidtransOrders(true));
-        return () => clearInterval(interval);
+        const handleStorage = () => syncMidtransOrders(true);
+        window.addEventListener('storage', handleStorage);
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener('storage', handleStorage);
+        };
     }, [adminUser]);
 
     const formatIDR = (val) => {
@@ -1961,7 +1976,7 @@ export default function AdminDashboard() {
             summary: `Menandai program donasi selesai: ${target?.title || id}`,
             actor: adminUser?.name || 'Admin'
         });
-        showToast('Program donasi ditandai selesai dan dipindahkan ke histori.', 'success');
+        showToast('Program donasi ditandai selesai dan dipindahkan ke histori.');
     };
 
     const handleDeleteProgram = (id) => {
@@ -2076,7 +2091,7 @@ export default function AdminDashboard() {
     };
 
     // ============================================================================
-    // VIEW 1: LOGIN â€” memakai halaman login yang SAMA dengan sisi publik
+    // VIEW 1: LOGIN — memakai halaman login yang SAMA dengan sisi publik
     // ============================================================================
     if (!adminUser) {
         return (
@@ -2190,13 +2205,13 @@ export default function AdminDashboard() {
                     label: 'Pengajuan Adopsi',
                     shortcut: '6',
                     icon: SparklesIcon,
-                    total: cotaApplications.filter((c) => c.status === 'MENUNGGU_VERIFIKASI').length,
-                    badge: cotaApplications.filter((c) => c.status === 'MENUNGGU_VERIFIKASI').length
+                    total: cotaApplications.length,
+                    badge: getUnreadBadge('pengajuan_adopsi', cotaApplications.length)
                 },
                 {
                     id: 'gallery',
                     label: 'Galeri Kegiatan',
-                    shortcut: '6',
+                    shortcut: '0',
                     icon: PhotoIcon,
                     total: galleryList.length,
                     badge: getUnreadBadge('gallery', galleryList.length)
@@ -2249,15 +2264,15 @@ export default function AdminDashboard() {
     };
 
     const filteredDonations = donationList.filter((d) => {
+        const q = searchQuery.toLowerCase();
         const matchSearch =
-            (d.id || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (d.donorName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (d.program || '').toLowerCase().includes(searchQuery.toLowerCase());
+            String(d.id || '').toLowerCase().includes(q) ||
+            String(d.donorName || '').toLowerCase().includes(q) ||
+            String(d.program || '').toLowerCase().includes(q);
 
         if (statusFilter === 'ALL') return matchSearch;
-        const isPaid =
-            (d.status || '').toLowerCase().includes('berhasil') ||
-            (d.status || '').toLowerCase().includes('settlement');
+        const status = String(d.status || '').toLowerCase();
+        const isPaid = status.includes('berhasil') || status.includes('settlement');
         if (statusFilter === 'PAID') return matchSearch && isPaid;
         if (statusFilter === 'PENDING') return matchSearch && !isPaid;
         return matchSearch;
@@ -2281,47 +2296,62 @@ export default function AdminDashboard() {
         const actor = adminUser?.name || 'Admin';
         try {
             if (entry.entity === 'anak') {
-                if (anakList.some((a) => String(a.id) === String(snapshot.id))) {
-                    showToast('Data anak tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
-                setAnakList((prev) => [snapshot, ...prev]);
+                const exists = anakList.some((a) => String(a.id) === String(snapshot.id));
+                setAnakList((prev) =>
+                    exists
+                        ? prev.map((a) => (String(a.id) === String(snapshot.id) ? { ...a, ...snapshot } : a))
+                        : [{ ...snapshot }, ...prev]
+                );
             } else if (entry.entity === 'kas') {
-                if (kasList.some((k) => k.id === snapshot.id)) {
-                    showToast('Catatan kas tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
-                setKasList((prev) => [snapshot, ...prev]);
+                const exists = kasList.some((k) => String(k.id) === String(snapshot.id));
+                setKasList((prev) =>
+                    exists
+                        ? prev.map((k) => (String(k.id) === String(snapshot.id) ? { ...k, ...snapshot } : k))
+                        : [{ ...snapshot }, ...prev]
+                );
             } else if (entry.entity === 'program') {
-                if (programList.some((p) => String(p.id) === String(snapshot.id))) {
-                    showToast('Program tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
-                setProgramList((prev) => [snapshot, ...prev]);
+                const exists = programList.some((p) => String(p.id) === String(snapshot.id));
+                setProgramList((prev) =>
+                    exists
+                        ? prev.map((p) => (String(p.id) === String(snapshot.id) ? { ...p, ...snapshot } : p))
+                        : [{ ...snapshot }, ...prev]
+                );
             } else if (entry.entity === 'galeri') {
-                if (galleryList.some((g) => String(g.id) === String(snapshot.id))) {
-                    showToast('Postingan galeri tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
-                setGalleryList((prev) => [snapshot, ...prev]);
+                const existing = galleryList.find((g) => String(g.id) === String(snapshot.id)) || null;
+                const restored = {
+                    ...snapshot,
+                    // image_url tidak disimpan di snapshot riwayat; pertahankan gambar yang ada
+                    image_url: snapshot.image_url || existing?.image_url || ''
+                };
+                setGalleryList((prev) =>
+                    existing
+                        ? prev.map((g) => (String(g.id) === String(snapshot.id) ? { ...g, ...restored } : g))
+                        : [restored, ...prev]
+                );
             } else if (entry.entity === 'donasi') {
-                if (findDonationSafe(snapshot.id)) {
-                    showToast('Data donasi tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
                 upsertDonation(snapshot, {
                     log: false
                 });
                 setDonationList(readDonationHistory());
             } else if (entry.entity === 'adopsi') {
-                if (cotaApplications.some((c) => String(c.id) === String(snapshot.id))) {
-                    showToast('Pengajuan adopsi tersebut masih ada; pemulihan dilewati.');
-                    return;
-                }
-                const nextApps = [snapshot, ...cotaApplications];
+                const existing =
+                    cotaApplications.find((c) => String(c.id) === String(snapshot.id)) || null;
+                const restored = existing
+                    ? {
+                          ...existing,
+                          ...snapshot,
+                          // dokumen unggahan tidak ikut di snapshot; jangan hilangkan dokumen yang ada
+                          dokumenUploads: existing.dokumenUploads || snapshot.dokumenUploads
+                      }
+                    : snapshot;
+                const nextApps = existing
+                    ? cotaApplications.map((c) =>
+                          String(c.id) === String(snapshot.id) ? restored : c
+                      )
+                    : [restored, ...cotaApplications];
                 setCotaApplications(nextApps);
                 if (adoptionApiModeRef.current) {
-                    upsertAdoptionApplication(snapshot).catch(() => {});
+                    upsertAdoptionApplication(restored).catch(() => {});
                 } else {
                     storage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
                 }
@@ -2351,10 +2381,6 @@ export default function AdminDashboard() {
             showToast('Gagal memulihkan data dari riwayat.');
         }
     };
-
-    function findDonationSafe(id) {
-        return readDonationHistory().some((d) => String(d.id) === String(id));
-    }
 
     const eligibleAdoptionCount = anakList.filter((a) => evaluateChildAdoptionAI(a).score >= 75).length;
 
@@ -2545,7 +2571,7 @@ export default function AdminDashboard() {
                                     <span>Cari cepat menu...</span>
                                 </span>
                                 <kbd className="font-mono text-[10px] font-semibold bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-500 shadow-2xs">
-                                    âŒ˜K
+                                    ⌘K
                                 </kbd>
                             </button>
 
@@ -2693,7 +2719,7 @@ export default function AdminDashboard() {
                                                 <CommandLineIcon className="w-4 h-4 text-slate-500" />
                                                 <span>Command Palette</span>
                                             </span>
-                                            <kbd className="text-[10px] text-slate-400">âŒ˜K</kbd>
+                                            <kbd className="text-[10px] text-slate-400">⌘K</kbd>
                                         </button>
                                         <div className="h-px bg-slate-100 my-1" />
                                         <button
@@ -2761,7 +2787,7 @@ export default function AdminDashboard() {
                                                     <Icon className="w-4 h-4 text-primary" />
                                                     <span>{item.label}</span>
                                                 </span>
-                                                <span className="text-[10px] text-slate-400">Pilih â†’</span>
+                                                <span className="text-[10px] text-slate-400">Pilih →</span>
                                             </button>
                                         );
                                     })}
@@ -2958,9 +2984,9 @@ export default function AdminDashboard() {
 
                                         <div className="divide-y divide-slate-100">
                                             {donationList.slice(0, 6).map((item) => {
+                                                const itemStatus = String(item.status || '').toLowerCase();
                                                 const isPaid =
-                                                    (item.status || '').toLowerCase().includes('berhasil') ||
-                                                    (item.status || '').toLowerCase().includes('settlement');
+                                                    itemStatus.includes('berhasil') || itemStatus.includes('settlement');
                                                 return (
                                                     <div key={item.id} className="py-3 flex items-center justify-between gap-2">
                                                         <div className="min-w-0">
@@ -2971,7 +2997,7 @@ export default function AdminDashboard() {
                                                                 </span>
                                                             </p>
                                                             <p className="text-[11px] text-slate-500 truncate">
-                                                                {item.program} â€¢ {item.method}
+                                                                {item.program} • {item.method}
                                                             </p>
                                                         </div>
                                                         <div className="text-right shrink-0">
@@ -3183,8 +3209,8 @@ export default function AdminDashboard() {
                                                 type="button"
                                                 onClick={() => setStatusFilter(st)}
                                                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${statusFilter === st
-                                                    ? 'bg-primary text-white border-primary'
-                                                    : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                     }`}
                                             >
                                                 {st === 'ALL' ? 'Semua' : st === 'PAID' ? 'Berhasil (Lunas)' : 'Pending'}
@@ -3209,9 +3235,9 @@ export default function AdminDashboard() {
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                                             {filteredDonations.map((item) => {
+                                                const itemStatus = String(item.status || '').toLowerCase();
                                                 const isPaid =
-                                                    (item.status || '').toLowerCase().includes('berhasil') ||
-                                                    (item.status || '').toLowerCase().includes('settlement');
+                                                    itemStatus.includes('berhasil') || itemStatus.includes('settlement');
                                                 return (
                                                     <tr key={item.id} className="hover:bg-slate-50/80">
                                                         <td className="py-3.5 pr-4 font-mono font-semibold text-slate-800">
@@ -3269,6 +3295,24 @@ export default function AdminDashboard() {
                                                                 <PrinterIcon className="w-4 h-4" />
                                                                 <span>Kwitansi</span>
                                                             </a>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleEditDonation(item)}
+                                                                title="Edit data donasi"
+                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                                                            >
+                                                                <PencilSquareIcon className="w-3.5 h-3.5" />
+                                                                <span>Edit</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleDeleteDonation(item.id)}
+                                                                title="Hapus data donasi"
+                                                                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold"
+                                                            >
+                                                                <TrashIcon className="w-3.5 h-3.5" />
+                                                                <span>Hapus</span>
+                                                            </button>
                                                         </td>
                                                     </tr>
                                                 );
@@ -3297,7 +3341,20 @@ export default function AdminDashboard() {
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => setShowKasForm(!showKasForm)}
+                                        onClick={() => {
+                                            const next = !showKasForm;
+                                            setShowKasForm(next);
+                                            if (next) {
+                                                setEditingKasId(null);
+                                                setKasForm({
+                                                    jenis: 'KELUAR',
+                                                    kategori: 'Pangan & Gizi Asrama',
+                                                    uraian: '',
+                                                    nominal: 500000,
+                                                    pj: 'Administrator Yayasan'
+                                                });
+                                            }
+                                        }}
                                         className="btn-primary text-xs py-2 px-3.5"
                                     >
                                         <PlusIcon className="w-4 h-4" />
@@ -3389,13 +3446,23 @@ export default function AdminDashboard() {
                                         <div className="flex justify-end gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => setShowKasForm(false)}
+                                                onClick={() => {
+                                                    setShowKasForm(false);
+                                                    setEditingKasId(null);
+                                                    setKasForm({
+                                                        jenis: 'KELUAR',
+                                                        kategori: 'Pangan & Gizi Asrama',
+                                                        uraian: '',
+                                                        nominal: 500000,
+                                                        pj: 'Administrator Yayasan'
+                                                    });
+                                                }}
                                                 className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600"
                                             >
                                                 Batal
                                             </button>
                                             <button type="submit" className="btn-primary text-xs py-2 px-4">
-                                                Simpan ke Buku Kas
+                                                {editingKasId ? 'Simpan Perubahan Kas' : 'Simpan ke Buku Kas'}
                                             </button>
                                         </div>
                                     </form>
@@ -3445,9 +3512,30 @@ export default function AdminDashboard() {
                                                         {formatIDR(k.nominal)}
                                                     </td>
                                                     <td className="py-3.5 pl-4 text-right whitespace-nowrap">
-                                                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
-                                                            Terkunci
-                                                        </span>
+                                                        {String(k.id || '').startsWith('DON-KAS-') ? (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
+                                                                Terkunci (Otomatis Donasi)
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleEditKas(k)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold"
+                                                                >
+                                                                    <PencilSquareIcon className="w-3.5 h-3.5" />
+                                                                    <span>Edit</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteKas(k.id)}
+                                                                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold"
+                                                                >
+                                                                    <TrashIcon className="w-3.5 h-3.5" />
+                                                                    <span>Hapus</span>
+                                                                </button>
+                                                            </span>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -3492,7 +3580,7 @@ export default function AdminDashboard() {
                                                     <h3 className="text-base font-bold text-slate-900">
                                                         {selectedAnakForAI.nama}{' '}
                                                         <span className="text-xs font-normal text-slate-500">
-                                                            ({selectedAnakForAI.usia} Thn â€¢ {selectedAnakForAI.kategori})
+                                                            ({selectedAnakForAI.usia} Thn • {selectedAnakForAI.kategori})
                                                         </span>
                                                     </h3>
                                                 </div>
@@ -3675,7 +3763,7 @@ export default function AdminDashboard() {
                                                                         Rekomendasi Anak yang Cocok (Pencocokan Otomatis)
                                                                     </span>
                                                                     <span className="text-[11px] text-slate-600">
-                                                                        Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} â€¢ {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} â€¢ {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
+                                                                        Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
                                                                     </span>
                                                                 </div>
                                                             </div>
@@ -3688,7 +3776,7 @@ export default function AdminDashboard() {
                                                                         <div>
                                                                             <span className="font-bold text-slate-900">{child.nama}</span>
                                                                             <span className="block text-[11px] text-slate-500">
-                                                                                {child.jk} â€¢ {child.usia} Thn â€¢ {child.kategori} â€¢ Skor Kelayakan Anak: {assessment.score}%
+                                                                                {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {assessment.score}%
                                                                             </span>
                                                                         </div>
                                                                         <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
@@ -3754,7 +3842,7 @@ export default function AdminDashboard() {
                                                     kondisiPsikologis: 'Stabil & Siap Adaptasi',
                                                     latarBelakang: ''
                                                 });
-                                                setShowAnakForm(!showAnakForm);
+                                                setShowAnakForm(true);
                                             }}
                                             className="btn-primary text-xs py-2 px-3.5"
                                         >
@@ -4362,7 +4450,7 @@ export default function AdminDashboard() {
                                                                     Rekomendasi Anak yang Cocok (Pencocokan Otomatis)
                                                                 </span>
                                                                 <span className="text-[11px] text-slate-600">
-                                                                    Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} â€¢ {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} â€¢ {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
+                                                                    Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || '-'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || '-'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || '-'}
                                                                 </span>
                                                             </div>
                                                         </div>
@@ -4375,7 +4463,7 @@ export default function AdminDashboard() {
                                                                     <div>
                                                                         <span className="font-bold text-slate-900">{child.nama}</span>
                                                                         <span className="block text-[11px] text-slate-500">
-                                                                            {child.jk} â€¢ {child.usia} Thn â€¢ {child.kategori} â€¢ Skor Kelayakan Anak: {assessment.score}%
+                                                                            {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {assessment.score}%
                                                                         </span>
                                                                     </div>
                                                                     <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
@@ -4410,6 +4498,28 @@ export default function AdminDashboard() {
                                         <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-700">
                                             {cotaApplications.length} Pengajuan
                                         </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setEditingCotaId(null);
+                                                setCotaForm({
+                                                    namaLengkap: '',
+                                                    usia: '',
+                                                    whatsapp: '',
+                                                    statusNikah: '',
+                                                    pekerjaan: '',
+                                                    penghasilan: '',
+                                                    tempatTinggal: '',
+                                                    alasanAdopsi: '',
+                                                    kesiapanDokumen: 'Belum Lengkap'
+                                                });
+                                                setShowCotaForm(true);
+                                            }}
+                                            className="btn-primary text-xs py-1.5 px-3"
+                                        >
+                                            <PlusIcon className="w-4 h-4" />
+                                            <span>Tambah Pengajuan Manual</span>
+                                        </button>
                                     </div>
                                 </div>
 
@@ -4434,7 +4544,7 @@ export default function AdminDashboard() {
                                                 required
                                                 value={cotaForm.usia}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, usia: e.target.value })}
-                                                placeholder="Usia (30â€“55)"
+                                                placeholder="Usia (30–55)"
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             />
                                             <input
@@ -4508,7 +4618,10 @@ export default function AdminDashboard() {
                                         <div className="flex justify-end gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => setShowCotaForm(false)}
+                                                onClick={() => {
+                                                    setShowCotaForm(false);
+                                                    setEditingCotaId(null);
+                                                }}
                                                 className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600"
                                             >
                                                 Batal
@@ -4553,7 +4666,7 @@ export default function AdminDashboard() {
                                                                     <div>
                                                                         <span className="font-bold text-slate-900 block">{app.namaLengkap}</span>
                                                                         <span className="text-xs text-slate-500">
-                                                                            {app.usia} Thn â€¢ WA: {maskWaCrypto(app.whatsapp)}
+                                                                            {app.usia} Thn • WA: {maskWaCrypto(app.whatsapp)}
                                                                         </span>
                                                                         <span className="text-[11px] text-slate-500 block">
                                                                             Dokumen: {countUploadedDocuments(app)}/{ADOPTION_DOCUMENTS.length} berkas
@@ -4587,7 +4700,7 @@ export default function AdminDashboard() {
                                                                     Lihat Analisis
                                                                 </button>
                                                                 <span
-                                                                    title={`Skor ${pct}% (ambang 75%) â€” keputusan otomatis sistem`}
+                                                                    title={`Skor ${pct}% (ambang 75%) — keputusan otomatis sistem`}
                                                                     className={`inline-block px-2.5 py-1.5 rounded-full text-xs font-bold border ${evaluation.accepted
                                                                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                                                         : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -4595,6 +4708,22 @@ export default function AdminDashboard() {
                                                                 >
                                                                     {getDecisionLabel(evaluation.decision)}
                                                                 </span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleEditCota(app)}
+                                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+                                                                >
+                                                                    <PencilSquareIcon className="w-3.5 h-3.5" />
+                                                                    <span>Edit</span>
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleDeleteCota(app.id)}
+                                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold"
+                                                                >
+                                                                    <TrashIcon className="w-3.5 h-3.5" />
+                                                                    <span>Hapus</span>
+                                                                </button>
                                                             </td>
                                                         </tr>
                                                     );
@@ -4633,7 +4762,7 @@ export default function AdminDashboard() {
                                                 description: '',
                                                 image_url: ''
                                             });
-                                            setShowGalleryForm(!showGalleryForm);
+                                            setShowGalleryForm(true);
                                         }}
                                         className="btn-primary text-xs py-2 px-3.5"
                                     >
@@ -5005,7 +5134,7 @@ export default function AdminDashboard() {
                                                             Saat ini: {formatIDR(current.collected)} dari{' '}
                                                             {current.donors} donatur
                                                             {current.pendingAmount > 0
-                                                                ? ` â€¢ Menunggu verifikasi: ${formatIDR(current.pendingAmount)}`
+                                                                ? ` • Menunggu verifikasi: ${formatIDR(current.pendingAmount)}`
                                                                 : ''}
                                                         </span>
                                                     );
@@ -5089,7 +5218,7 @@ export default function AdminDashboard() {
                                                                 <p className="text-[11px] text-emerald-700 mt-2 font-medium">
                                                                     Terkumpul otomatis dari {item.donationsCount || 0} donasi terverifikasi
                                                                     {item.pendingAmount > 0
-                                                                        ? ` â€¢ + ${formatIDR(item.pendingAmount)} (${item.pendingCount} pengajuan) menunggu verifikasi`
+                                                                        ? ` • + ${formatIDR(item.pendingAmount)} (${item.pendingCount} pengajuan) menunggu verifikasi`
                                                                         : ''}
                                                                 </p>
                                                             </div>
@@ -5112,7 +5241,7 @@ export default function AdminDashboard() {
                                                                     </div>
                                                                 </div>
 
-                                                                <div className="flex items-center justify-between pt-2 gap-2">
+                                                                <div className="flex flex-wrap items-center justify-between pt-2 gap-2">
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => handleEditProgram(item)}
@@ -5121,14 +5250,24 @@ export default function AdminDashboard() {
                                                                         <PencilSquareIcon className="w-4 h-4" />
                                                                         <span>Edit Keterangan</span>
                                                                     </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => handleMarkProgramDone(item.id)}
-                                                                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-xs font-semibold transition-all"
-                                                                    >
-                                                                        <CheckCircleIcon className="w-4 h-4" />
-                                                                        <span>Selesaikan Program</span>
-                                                                    </button>
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleMarkProgramDone(item.id)}
+                                                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-xs font-semibold transition-all"
+                                                                        >
+                                                                            <CheckCircleIcon className="w-4 h-4" />
+                                                                            <span>Selesaikan Program</span>
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleDeleteProgram(item.id)}
+                                                                            title="Hapus program donasi"
+                                                                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 text-xs font-semibold transition-all"
+                                                                        >
+                                                                            <TrashIcon className="w-4 h-4" />
+                                                                        </button>
+                                                                    </div>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -5441,8 +5580,8 @@ export default function AdminDashboard() {
                                                                 </p>
                                                                 <p className="text-[11px] text-slate-500 mt-1">
                                                                     {ENTITY_LABELS[h.entity] || h.entity}
-                                                                    {h.entityId ? ` â€¢ ID: ${h.entityId}` : ''} â€¢{' '}
-                                                                    {formatHistoryTime(h.timestamp)} â€¢ oleh {h.actor || 'Admin'}
+                                                                    {h.entityId ? ` • ID: ${h.entityId}` : ''} •{' '}
+                                                                    {formatHistoryTime(h.timestamp)} • oleh {h.actor || 'Admin'}
                                                                 </p>
                                                             </div>
                                                         </div>
@@ -5520,7 +5659,7 @@ export default function AdminDashboard() {
                                                 Yayasan Assholihin Candimulyo Jombang
                                             </h2>
                                             <p className="text-xs text-slate-500">
-                                                LKSA Panti Asuhan As-Sholihin â€¢ Rekapitulasi Kas & Donasi Terverifikasi
+                                                LKSA Panti Asuhan As-Sholihin • Rekapitulasi Kas & Donasi Terverifikasi
                                             </p>
                                         </div>
                                     </div>

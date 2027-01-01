@@ -145,7 +145,7 @@ export function updateDonation(orderId, patch, options = {}) {
             entity: 'donasi',
             action,
             entityId: orderId,
-            summary: summary || `Donasi ${orderId} diperbarui (${before.status || '-'} â†’ ${after.status || '-'})`,
+            summary: summary || `Donasi ${orderId} diperbarui (${before.status || '-'} → ${after.status || '-'})`,
             before,
             after,
             actor

@@ -83,8 +83,8 @@ export function getRegisteredUsers() {
 
 /**
  * Login terpadu untuk Donatur (publik) dan Admin.
- * - Admin login memakai email admin â†’ menyimpan sesi admin.
- * - Donatur login memakai email / nomor WhatsApp â†’ menyimpan sesi donatur.
+ * - Admin login memakai email admin → menyimpan sesi admin.
+ * - Donatur login memakai email / nomor WhatsApp → menyimpan sesi donatur.
  */
 export function loginAccount(identifier, password) {
     const id = String(identifier || '').trim();

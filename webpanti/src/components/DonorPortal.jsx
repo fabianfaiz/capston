@@ -634,10 +634,16 @@ export default function DonorPortal() {
                   return true;
               }
               if (item.userId) return false;
+              const normalizeWa = (v) => {
+                  const d = String(v || '').replace(/\D/g, '');
+                  if (d.startsWith('62')) return d.slice(2);
+                  if (d.startsWith('0')) return d.slice(1);
+                  return d;
+              };
               const uEmail = String(authUser.email || '').trim().toLowerCase();
-              const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
+              const uWa = normalizeWa(authUser.whatsapp || authUser.phone || authUser.no_wa);
               const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
-              const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
+              const iWa = normalizeWa(item.no_wa || item.customer_phone || item.whatsapp);
               if (uEmail && iEmail && uEmail === iEmail) return true;
               if (uWa && iWa && uWa === iWa) return true;
               return false;
@@ -655,7 +661,7 @@ export default function DonorPortal() {
                         return;
                     }
                     setAuthUser(user);
-                    // Login (bukan daftar baru) â†’ kembali ke beranda
+                    // Login (bukan daftar baru) → kembali ke beranda
                     if (mode === 'login') {
                         navigate('/', { replace: true });
                     }
@@ -1012,7 +1018,7 @@ export default function DonorPortal() {
                                                         ? 'Hamba Allah (Mode Anonim Aktif)'
                                                         : authUser.fullName}
                                                 </strong>{' '}
-                                                â€¢ WhatsApp: {authUser.whatsapp}
+                                                • WhatsApp: {authUser.whatsapp}
                                             </p>
                                         </div>
                                     </div>
