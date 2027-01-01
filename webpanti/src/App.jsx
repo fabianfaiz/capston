@@ -49,6 +49,35 @@ function App() {
                     if (!res.ok) continue;
                     const json = await res.json();
                     if (json?.ok && json.data !== null && json.data !== undefined) {
+                        // Daftar akun: gabungkan akun lokal dengan server agar akun
+                        // yang baru didaftarkan tidak hilang tertimpa data server lama.
+                        if (key === 'assholihin_registered_users') {
+                            try {
+                                const serverData =
+                                    typeof json.data === 'string' ? JSON.parse(json.data) : json.data;
+                                const localData = JSON.parse(localStorage.getItem(key) || '[]');
+                                if (Array.isArray(serverData) && Array.isArray(localData)) {
+                                    const merged = [...serverData];
+                                    for (const u of localData) {
+                                        if (
+                                            u &&
+                                            u.email &&
+                                            !merged.some(
+                                                (m) =>
+                                                    String(m.email || '').toLowerCase() ===
+                                                    String(u.email).toLowerCase()
+                                            )
+                                        ) {
+                                            merged.push(u);
+                                        }
+                                    }
+                                    localStorage.setItem(key, JSON.stringify(merged));
+                                    continue;
+                                }
+                            } catch {
+                                // fallback ke perilaku lama di bawah
+                            }
+                        }
                         localStorage.setItem(
                             key,
                             typeof json.data === 'string' ? json.data : JSON.stringify(json.data)

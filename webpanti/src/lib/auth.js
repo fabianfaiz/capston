@@ -45,6 +45,31 @@ export const DEFAULT_DONOR_USERS = [
 ];
 
 /**
+ * Simpan daftar akun donatur ke localStorage lalu dorong ke server (/api/kv)
+ * agar akun baru tidak hilang saat halaman dimuat ulang / logout.
+ */
+function saveRegisteredUsers(users) {
+    localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(users));
+    try {
+        window.dispatchEvent(new Event('assholihin-data-updated'));
+    } catch {
+        // ignore
+    }
+    try {
+        if (typeof fetch !== 'function') return;
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        if (host === 'localhost' || host === '127.0.0.1') return;
+        fetch(`/api/kv?action=kv&key=${encodeURIComponent(STORAGE_KEYS.donorUsers)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(users)
+        }).catch(() => {});
+    } catch {
+        // ignore — tetap tersimpan lokal
+    }
+}
+
+/**
  * Ambil daftar akun donatur terdaftar. Akun demo selalu tersedia.
  */
 export function getRegisteredUsers() {
@@ -160,8 +185,8 @@ export function registerDonor({ fullName, email, whatsapp, password, confirmPass
     };
 
     try {
-        localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify([...users, newUser]));
-        localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(newUser));
+        // Jangan buat sesi otomatis: pemohon diarahkan ke halaman login dulu.
+        saveRegisteredUsers([...users, newUser]);
     } catch {
         // ignore
     }

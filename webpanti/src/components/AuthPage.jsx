@@ -4,7 +4,9 @@ import {
     UserCircleIcon,
     UserPlusIcon,
     LockClosedIcon,
-    KeyIcon
+    KeyIcon,
+    EyeIcon,
+    EyeSlashIcon
 } from '@heroicons/react/24/outline';
 import { loginAccount, registerDonor } from '../lib/auth';
 import './AuthSlide.css';
@@ -70,6 +72,9 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
         confirmPassword: '',
         alwaysAnonymous: false
     });
+    const [showLoginPassword, setShowLoginPassword] = useState(false);
+    const [showRegisterPassword, setShowRegisterPassword] = useState(false);
+    const [showRegisterConfirm, setShowRegisterConfirm] = useState(false);
 
     useEffect(() => {
         if (queryMode === 'register' || queryMode === 'login') {
@@ -115,7 +120,24 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
             setAuthError(result.error);
             return;
         }
-        handleAuthSuccess(result);
+
+        // Setelah daftar, arahkan ke halaman login dulu (tidak auto-login).
+        const registeredEmail = result.user?.email || registerData.email;
+        setLoginData({ identifier: registeredEmail, password: '' });
+        setRegisterData({
+            fullName: '',
+            email: '',
+            whatsapp: '',
+            password: '',
+            confirmPassword: '',
+            alwaysAnonymous: false
+        });
+        setShowRegisterPassword(false);
+        setShowRegisterConfirm(false);
+        setAuthMode('login');
+        setAuthSuccess(
+            'Pendaftaran berhasil! Silakan masuk (login) menggunakan email dan kata sandi yang baru Anda daftarkan.'
+        );
     };
 
     return (
@@ -173,14 +195,27 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
                         <div className="relative">
                             <LockClosedIcon className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
-                                type="password"
+                                type={showLoginPassword ? 'text' : 'password'}
                                 required
                                 value={loginData.password}
                                 onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
                                 placeholder="Kata Sandi"
                                 autoComplete="current-password"
-                                className="auth-pill-input"
+                                className="auth-pill-input with-toggle"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowLoginPassword((prev) => !prev)}
+                                aria-label={showLoginPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                title={showLoginPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                className="absolute right-3.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-primary hover:bg-emerald-50 transition-colors"
+                            >
+                                {showLoginPassword ? (
+                                    <EyeSlashIcon className="w-4 h-4" />
+                                ) : (
+                                    <EyeIcon className="w-4 h-4" />
+                                )}
+                            </button>
                         </div>
 
                         <div className="pt-2">
@@ -269,29 +304,55 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
                         <div className="relative">
                             <LockClosedIcon className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
-                                type="password"
+                                type={showRegisterPassword ? 'text' : 'password'}
                                 required
                                 minLength={6}
                                 value={registerData.password}
                                 onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
                                 placeholder="Buat Kata Sandi (min. 6 karakter)"
                                 autoComplete="new-password"
-                                className="auth-pill-input"
+                                className="auth-pill-input with-toggle"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowRegisterPassword((prev) => !prev)}
+                                aria-label={showRegisterPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                title={showRegisterPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                                className="absolute right-3.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-primary hover:bg-emerald-50 transition-colors"
+                            >
+                                {showRegisterPassword ? (
+                                    <EyeSlashIcon className="w-4 h-4" />
+                                ) : (
+                                    <EyeIcon className="w-4 h-4" />
+                                )}
+                            </button>
                         </div>
 
                         <div className="relative">
                             <LockClosedIcon className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                             <input
-                                type="password"
+                                type={showRegisterConfirm ? 'text' : 'password'}
                                 required
                                 minLength={6}
                                 value={registerData.confirmPassword}
                                 onChange={(e) => setRegisterData({ ...registerData, confirmPassword: e.target.value })}
                                 placeholder="Ulangi Kata Sandi"
                                 autoComplete="new-password"
-                                className="auth-pill-input"
+                                className="auth-pill-input with-toggle"
                             />
+                            <button
+                                type="button"
+                                onClick={() => setShowRegisterConfirm((prev) => !prev)}
+                                aria-label={showRegisterConfirm ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'}
+                                title={showRegisterConfirm ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'}
+                                className="absolute right-3.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-primary hover:bg-emerald-50 transition-colors"
+                            >
+                                {showRegisterConfirm ? (
+                                    <EyeSlashIcon className="w-4 h-4" />
+                                ) : (
+                                    <EyeIcon className="w-4 h-4" />
+                                )}
+                            </button>
                         </div>
 
                         <label className="flex items-center gap-2 text-xs text-slate-600 px-1 cursor-pointer select-none">
