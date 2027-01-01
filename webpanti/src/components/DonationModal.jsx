@@ -8,16 +8,13 @@ import {
     LockClosedIcon,
     CheckCircleIcon,
     QrCodeIcon,
-    BuildingLibraryIcon,
     DocumentArrowUpIcon,
-    ClipboardDocumentIcon,
     ArrowLeftIcon
 } from '@heroicons/react/24/outline';
 import axios from 'axios';
 import {
     readPrograms,
-    readPaymentSettings,
-    getActiveBankAccounts
+    readPaymentSettings
 } from '../lib/appData';
 import {
     makeOrderId,
@@ -58,7 +55,7 @@ const formatIDR = (val) =>
 export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState('gateway'); // 'gateway' | 'qris' | 'bank'
+    const [paymentMethod, setPaymentMethod] = useState('gateway'); // 'gateway' | 'qris' (fallback manual QRIS)
     const [isAnonymous, setIsAnonymous] = useState(false);
     const [activePrograms, setActivePrograms] = useState([]);
     const [paymentSettings, setPaymentSettings] = useState(() => readPaymentSettings());
@@ -67,7 +64,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const [submitted, setSubmitted] = useState(false);
     const [infoMessage, setInfoMessage] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
-    const [copiedField, setCopiedField] = useState('');
     const [formData, setFormData] = useState({
         nama: '',
         email: '',
@@ -75,8 +71,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         programId: '',
         program: 'Santunan & Pendidikan Anak Yatim',
         pesan: '',
-        no_wa: '',
-        bankId: ''
+        no_wa: ''
     });
 
     const refreshSettings = () => {
@@ -84,7 +79,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             (p) => p.status !== 'SELESAI' && (p.collected || 0) < (p.target || 1)
         );
         const settings = readPaymentSettings();
-        const banks = getActiveBankAccounts(settings);
         setActivePrograms(programs);
         setPaymentSettings(settings);
         setFormData((prev) => {
@@ -93,13 +87,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                 const match = programs.find((p) => p.title === prev.program) || programs[0];
                 programId = match ? String(match.id) : '';
             }
-            const bankId =
-                prev.bankId && banks.some((b) => String(b.id) === String(prev.bankId))
-                    ? prev.bankId
-                    : banks[0]
-                    ? String(banks[0].id)
-                    : '';
-            return { ...prev, programId, bankId };
+            return { ...prev, programId };
         });
     };
 
@@ -155,7 +143,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         setFormData({ ...formData, programId, program: found?.title || formData.program });
     };
 
-    const activeBanks = getActiveBankAccounts(paymentSettings);
     const qrisEnabled = paymentSettings?.qris?.enabled !== false;
     const selectedProgram =
         activePrograms.find((p) => String(p.id) === String(formData.programId)) || null;
@@ -173,8 +160,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             programId: activePrograms[0] ? String(activePrograms[0].id) : '',
             program: activePrograms[0]?.title || 'Santunan & Pendidikan Anak Yatim',
             pesan: '',
-            no_wa: '',
-            bankId: activeBanks[0] ? String(activeBanks[0].id) : ''
+            no_wa: ''
         });
         setIsAnonymous(false);
         setProof({ dataUrl: '', name: '' });
@@ -196,7 +182,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             order_id: orderId,
             userId: currentUserId,
             mode: 'manual',
-            payment_method: methodType === 'bank' ? 'TRANSFER BANK' : 'QRIS',
+            payment_method: 'QRIS',
             method: methodLabel,
             customer_name: donorName,
             customer_email: donorEmail,
@@ -256,13 +242,8 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             program: programTitle,
             methodType,
             methodLabel,
-            bankId: methodType === 'bank' ? formData.bankId : '',
             donorName
         });
-        if (formData.bankId) {
-            const bank = activeBanks.find((b) => String(b.id) === String(formData.bankId));
-            if (bank) setManualOrder((prev) => ({ ...prev, bank }));
-        }
         setProof({ dataUrl: '', name: '' });
         setSubmitted(false);
     };
@@ -270,16 +251,8 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const handleManualSubmit = (e) => {
         e.preventDefault();
         setErrorMessage('');
-        if (paymentMethod === 'bank' && !formData.bankId) {
-            setErrorMessage('Rekening bank belum dikonfigurasi admin. Silakan gunakan QRIS.');
-            return;
-        }
-        const bank = activeBanks.find((b) => String(b.id) === String(formData.bankId));
-        const methodLabel =
-            paymentMethod === 'bank'
-                ? `Transfer ${bank?.name || 'Bank'}`
-                : `QRIS Manual (${paymentSettings?.qris?.nmid || 'QRIS Resmi'})`;
-        createManualOrder(methodLabel, paymentMethod === 'bank' ? 'bank' : 'qris');
+        const methodLabel = `QRIS Manual (${paymentSettings?.qris?.nmid || 'QRIS Resmi'})`;
+        createManualOrder(methodLabel, 'qris');
     };
 
     const handleGatewaySubmit = async (e) => {
@@ -466,16 +439,12 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             }
         } catch (error) {
             console.error('Donation Error:', error);
-            // Fallback: sambungkan pengajuan yang sama ke QRIS / transfer bank manual.
+            // Fallback: sambungkan pengajuan yang sama ke QRIS manual.
             setLoading(false);
-            setPaymentMethod(qrisEnabled ? 'qris' : 'bank');
-            createManualOrder(
-                qrisEnabled ? 'QRIS Resmi (Manual)' : 'Transfer Bank (Manual)',
-                qrisEnabled ? 'qris' : 'bank',
-                { orderId }
-            );
+            setPaymentMethod('qris');
+            createManualOrder('QRIS Resmi (Manual)', 'qris', { orderId });
             setInfoMessage(
-                'Gateway otomatis sedang tidak tersedia. Pengajuan Anda tetap tersimpan â€” silakan selesaikan pembayaran melalui QRIS atau transfer bank lalu unggah bukti transfer.'
+                'Online Payment sedang tidak tersedia. Pengajuan Anda tetap tersimpan - silakan selesaikan pembayaran melalui QRIS lalu unggah bukti pembayaran.'
             );
         }
     };
@@ -484,11 +453,11 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         const file = e.target.files?.[0];
         if (!file) return;
         if (!file.type.startsWith('image/')) {
-            setErrorMessage('Bukti transfer harus berupa gambar JPG/PNG.');
+            setErrorMessage('Bukti pembayaran harus berupa gambar JPG/PNG.');
             return;
         }
         if (file.size > 2.5 * 1024 * 1024) {
-            setErrorMessage('Ukuran bukti transfer maksimal 2,5 MB.');
+            setErrorMessage('Ukuran bukti pembayaran maksimal 2,5 MB.');
             return;
         }
         const reader = new FileReader();
@@ -503,7 +472,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         e.preventDefault();
         if (!manualOrder) return;
         if (!proof.dataUrl) {
-            setErrorMessage('Silakan unggah foto bukti transfer terlebih dahulu.');
+            setErrorMessage('Silakan unggah foto bukti pembayaran terlebih dahulu.');
             return;
         }
         const { orderId, methodLabel } = manualOrder;
@@ -538,21 +507,11 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                 log: true,
                 actor: 'Donatur (Publik)',
                 action: 'ubah',
-                summary: `Bukti transfer diunggah untuk donasi ${orderId} via ${methodLabel}`
+                summary: `Bukti pembayaran diunggah untuk donasi ${orderId} via ${methodLabel}`
             }
         );
         setSubmitted(true);
         setErrorMessage('');
-    };
-
-    const copyText = async (text, field) => {
-        try {
-            await navigator.clipboard.writeText(String(text));
-            setCopiedField(field);
-            setTimeout(() => setCopiedField(''), 2000);
-        } catch {
-            // ignore
-        }
     };
 
     const adminWa = (() => {
@@ -566,17 +525,10 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
     const methodCards = [
         {
             id: 'gateway',
-            title: 'Checkout Otomatis',
+            title: 'Online Payment',
             desc: 'VA / E-Wallet / QRIS via Midtrans',
-            icon: BuildingLibraryIcon,
+            icon: QrCodeIcon,
             disabled: false
-        },
-        {
-            id: 'bank',
-            title: 'Transfer Bank',
-            desc: activeBanks.length ? 'Transfer ke rekening yayasan' : 'Belum ada rekening aktif',
-            icon: BuildingLibraryIcon,
-            disabled: activeBanks.length === 0
         }
     ];
 
@@ -725,27 +677,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                             </div>
                                         </div>
 
-                                        {/* Pilihan Bank (jika Transfer Bank) */}
-                                        {paymentMethod === 'bank' && activeBanks.length > 0 && (
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                                                    Pilih Rekening Tujuan
-                                                </label>
-                                                <select
-                                                    name="bankId"
-                                                    value={formData.bankId}
-                                                    onChange={handleChange}
-                                                    className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:border-primary"
-                                                >
-                                                    {activeBanks.map((b) => (
-                                                        <option key={b.id} value={String(b.id)}>
-                                                            {b.name} â€” {b.accountNumber} a.n. {b.accountName}
-                                                        </option>
-                                                    ))}
-                                                </select>
-                                            </div>
-                                        )}
-
                                         {/* Donor Identity */}
                                         <div className="space-y-3 pt-1">
                                             <div className="flex items-center justify-between">
@@ -859,15 +790,10 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                         <LockClosedIcon className="w-4 h-4" />
                                                         <span>Bayar Sekarang ({formatIDR(nominal)})</span>
                                                     </>
-                                                ) : paymentMethod === 'qris' ? (
+                                                ) : (
                                                     <>
                                                         <QrCodeIcon className="w-4 h-4" />
                                                         <span>Lanjut ke QRIS ({formatIDR(nominal)})</span>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <BuildingLibraryIcon className="w-4 h-4" />
-                                                        <span>Lanjut Transfer Bank ({formatIDR(nominal)})</span>
                                                     </>
                                                 )}
                                             </button>
@@ -877,7 +803,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                         </div>
                                     </form>
                                 ) : (
-                                    /* ================= LANGKAH 2: QRIS / TRANSFER BANK ================= */
+                                    /* ================= LANGKAH 2: QRIS ================= */
                                     <div className="p-6 space-y-5">
                                         <div className="flex items-start justify-between gap-3 p-4 rounded-xl bg-primary-light/70 border border-emerald-200">
                                             <div>
@@ -890,7 +816,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                 </p>
                                             </div>
                                             <div className="text-right">
-                                                <p className="text-[11px] font-semibold text-slate-500">Total Transfer</p>
+                                                <p className="text-[11px] font-semibold text-slate-500">Total Pembayaran</p>
                                                 <p className="text-lg font-extrabold text-primary tabular-nums">
                                                     {formatIDR(manualOrder.amount)}
                                                 </p>
@@ -910,7 +836,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                 </div>
                                                 <div>
                                                     <h3 className="text-base font-bold text-slate-900">
-                                                        Bukti Transfer Terkirim!
+                                                        Bukti Pembayaran Terkirim!
                                                     </h3>
                                                     <p className="text-xs text-slate-600 mt-1 max-w-sm mx-auto">
                                                         Pengajuan <span className="font-mono font-semibold">{manualOrder.orderId}</span> sudah
@@ -937,44 +863,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                         Donasi Lagi
                                                     </button>
                                                 </div>
-                                            </div>
-                                        ) : manualOrder.methodType === 'bank' ? (
-                                            <div className="space-y-3">
-                                                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                                                    <BuildingLibraryIcon className="w-5 h-5 text-primary" />
-                                                    <span>Transfer ke Rekening Resmi Yayasan</span>
-                                                </div>
-                                                {activeBanks.map((bank) => (
-                                                    <div
-                                                        key={bank.id}
-                                                        className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex items-center justify-between gap-3"
-                                                    >
-                                                        <div>
-                                                            <p className="text-xs font-semibold text-slate-500">{bank.name}</p>
-                                                            <p className="text-lg font-mono font-extrabold tracking-wide text-slate-900">
-                                                                {bank.accountNumber}
-                                                            </p>
-                                                            <p className="text-xs text-slate-600">a.n. {bank.accountName}</p>
-                                                        </div>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => copyText(bank.accountNumber, bank.id)}
-                                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-                                                        >
-                                                            <ClipboardDocumentIcon className="w-4 h-4" />
-                                                            <span>{copiedField === bank.id ? 'Tersalin' : 'Salin'}</span>
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => copyText(manualOrder.amount, 'amount')}
-                                                    className="w-full py-2 rounded-lg border border-dashed border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                                                >
-                                                    {copiedField === 'amount'
-                                                        ? 'Nominal tersalin!'
-                                                        : `Salin Nominal: ${formatIDR(manualOrder.amount)}`}
-                                                </button>
                                             </div>
                                         ) : (
                                             <div className="text-center space-y-3">
@@ -1005,11 +893,11 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                         {!submitted && (
                                             <form onSubmit={handleSubmitProof} className="space-y-3 pt-2 border-t border-slate-100">
                                                 <label className="block text-xs font-semibold text-slate-700">
-                                                    Unggah Bukti Transfer (JPG/PNG, maks. 2,5 MB) *
+                                                    Unggah Bukti Pembayaran (JPG/PNG, maks. 2,5 MB) *
                                                 </label>
                                                 <label className="cursor-pointer flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 hover:bg-emerald-50 text-xs font-semibold text-primary transition-colors">
                                                     <DocumentArrowUpIcon className="w-5 h-5" />
-                                                    <span>{proof.name || 'Pilih Foto Bukti Transfer'}</span>
+                                                    <span>{proof.name || 'Pilih Foto Bukti Pembayaran'}</span>
                                                     <input
                                                         type="file"
                                                         accept="image/*"
@@ -1020,7 +908,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                 {proof.dataUrl && (
                                                     <img
                                                         src={proof.dataUrl}
-                                                        alt="Pratinjau bukti transfer"
+                                                        alt="Pratinjau bukti pembayaran"
                                                         className="max-h-40 mx-auto rounded-lg border border-slate-200"
                                                     />
                                                 )}
@@ -1036,13 +924,13 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                         className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50"
                                                     >
                                                         <ArrowLeftIcon className="w-4 h-4" />
-                                                        <span>Ubah Metode</span>
+                                                        <span>Kembali</span>
                                                     </button>
                                                     <button
                                                         type="submit"
                                                         className="btn-primary flex-1 justify-center py-2.5 text-sm"
                                                     >
-                                                        Kirim Bukti Transfer
+                                                        Kirim Bukti Pembayaran
                                                     </button>
                                                 </div>
                                                 <a
@@ -1057,7 +945,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                                     rel="noreferrer"
                                                     className="block text-center text-[11px] font-semibold text-primary hover:underline pt-1"
                                                 >
-                                                    Sudah transfer? Konfirmasi juga via WhatsApp Admin
+                                                    Sudah membayar? Konfirmasi juga via WhatsApp Admin
                                                 </a>
                                             </form>
                                         )}

@@ -235,7 +235,7 @@ export default function PendingPage() {
                 </div>
                 <h1 className="text-2xl font-bold text-slate-800 mb-2">Menunggu Konfirmasi Admin</h1>
                 <p className="text-slate-500 mb-2 max-w-md text-sm">
-                    Order ID <strong className="font-mono">{orderId}</strong> merupakan donasi manual (QRIS / transfer bank).
+                    Order ID <strong className="font-mono">{orderId}</strong> merupakan donasi manual via QRIS.
                 </p>
                 <p className="text-slate-500 mb-8 max-w-md text-sm">
                     Status saat ini: <strong>{orderData.status_label || orderData.status || 'Menunggu Konfirmasi'}</strong>.

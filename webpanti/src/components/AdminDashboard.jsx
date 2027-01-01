@@ -892,7 +892,7 @@ export default function AdminDashboard() {
                 program: meta.program || 'Santunan & Pendidikan Anak Yatim',
                 programId: meta.programId || '',
                 amount: Number(meta.amount || 0),
-                method: (meta.method || meta.payment_channel || (meta.mode === 'manual' ? 'Transfer Manual' : 'MIDTRANS SNAP')).replace(
+                method: (meta.method || meta.payment_channel || (meta.mode === 'manual' ? 'QRIS Manual' : 'Online Payment')).replace(
                     /_/g,
                     ' '
                 ),
@@ -916,7 +916,7 @@ export default function AdminDashboard() {
                     program: so.program || 'Santunan & Pendidikan Anak Yatim',
                     programId: so.programId || so.program_id || '',
                     amount: Number(so.amount || 0),
-                    method: (so.method || so.payment_channel || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                    method: (so.method || so.payment_channel || 'Online Payment').replace(/_/g, ' '),
                     mode: 'gateway',
                     status:
                         ['paid', 'success', 'settlement', 'capture'].includes(st)
@@ -1077,7 +1077,7 @@ export default function AdminDashboard() {
                             ...item,
                             donorName: item.donorName || readMeta(item.id)?.customer_name || d.customer_name || 'Hamba Allah',
                             amount: Number(item.amount || d.amount || 0),
-                            method: (d.payment_channel || item.method || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                            method: (d.payment_channel || item.method || 'Online Payment').replace(/_/g, ' '),
                             status: newStatus
                         };
                         statusUpdates.set(String(item.id), after);
@@ -3011,8 +3011,7 @@ export default function AdminDashboard() {
                                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                                 >
                                                     <option value="Tunai / Kas Sekretariat">Tunai / Kas Sekretariat</option>
-                                                    <option value="Transfer Bank BSI">Transfer Bank BSI</option>
-                                                    <option value="Transfer Bank BRI">Transfer Bank BRI</option>
+                                                    <option value="Online Payment (Midtrans)">Online Payment (Midtrans)</option>
                                                     <option value="QRIS Statis Panti">QRIS Statis Panti</option>
                                                 </select>
                                             </div>

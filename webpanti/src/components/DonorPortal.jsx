@@ -1306,7 +1306,7 @@ export default function DonorPortal() {
                                                         Riwayat Donasi & Unduh E-Kwitansi Resmi
                                                     </h2>
                                                     <p className="text-xs text-slate-500 mt-0.5">
-                                                        Batas waktu pembayaran Payment Gateway adalah <strong>15 menit</strong>. Transaksi yang melewati batas waktu akan otomatis dibatalkan. Donasi QRIS/transfer bank manual berstatus <strong>Menunggu Konfirmasi</strong> hingga diverifikasi admin.
+                                                        Batas waktu pembayaran Online Payment adalah <strong>15 menit</strong>. Transaksi yang melewati batas waktu akan otomatis dibatalkan. Donasi QRIS manual berstatus <strong>Menunggu Konfirmasi</strong> hingga diverifikasi admin.
                                                     </p>
                                                 </div>
                                             </div>
