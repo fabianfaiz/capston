@@ -86,7 +86,7 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
     const handleAuthSuccess = (result) => {
         window.dispatchEvent(new Event('assholihin-auth-change'));
         if (typeof onSuccess === 'function') {
-            onSuccess(result.user, result.role);
+            onSuccess(result.user, result.role, authMode);
             return;
         }
         navigate(result.role === 'ADMIN' ? '/admin' : '/', { replace: true });

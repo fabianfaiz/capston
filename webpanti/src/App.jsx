@@ -23,7 +23,8 @@ const SYNC_KEYS = [
     'assholihin_admin_gallery',
     'assholihin_admin_wa',
     'assholihin_payment_settings',
-    'assholihin_data_history'
+    'assholihin_data_history',
+    'assholihin_registered_users'
 ];
 
 function App() {

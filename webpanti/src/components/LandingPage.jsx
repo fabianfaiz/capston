@@ -9,7 +9,6 @@ import AboutSection from './AboutSection';
 import Contact from './Contact';
 import Footer from './Footer';
 import DonationModal from './DonationModal';
-import IntroVideoOverlay from './IntroVideoOverlay';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -19,22 +18,6 @@ function LandingPage() {
     const [showAuthGate, setShowAuthGate] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [initialDonation, setInitialDonation] = useState(null);
-    const [showIntro, setShowIntro] = useState(() => {
-        try {
-            return sessionStorage.getItem('assholihin_show_intro') === '1';
-        } catch {
-            return false;
-        }
-    });
-
-    const handleCloseIntro = () => {
-        setShowIntro(false);
-        try {
-            sessionStorage.removeItem('assholihin_show_intro');
-        } catch {
-            // ignore
-        }
-    };
 
     const handleOpenDonate = (presetData = null) => {
         if (!isDonorLoggedIn()) {
@@ -50,8 +33,6 @@ function LandingPage() {
     };
 
     useEffect(() => {
-        // Tunggu intro video selesai agar animasi masuk terlihat
-        if (showIntro) return undefined;
         if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
 
         const ctx = gsap.context(() => {
@@ -142,11 +123,10 @@ function LandingPage() {
             window.removeEventListener('load', refresh);
             ctx.revert();
         };
-    }, [showIntro]);
+    }, []);
 
     return (
         <div className="font-sans text-slate-800 bg-white min-h-screen flex flex-col">
-            {showIntro && <IntroVideoOverlay onClose={handleCloseIntro} />}
             <Navbar onDonateClick={() => handleOpenDonate()} />
 
             <main ref={mainRef} className="flex-1">

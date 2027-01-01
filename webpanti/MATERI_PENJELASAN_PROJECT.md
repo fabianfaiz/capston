@@ -58,7 +58,7 @@ Project ini adalah aplikasi web terjadi yang terdiri dari **dua sisi layanan**:
 | Serverless API | **Vercel Functions** (`api/**`) + `mysql2` | Pembuatan transaksi, cek status, webhook, statistik MySQL. |
 | Hosting alternatif | **PHP `api.php` + MySQL cPanel** | Penyimpanan KV (key-value) untuk sinkronisasi data localStorage. |
 | API lokal | **Node http + mysql2** (`server.js`) | Opsional, membaca data anak/kas/donasi dari MySQL XAMPP. |
-| AI (opsional) | **Google Gemini API** (`VITE_GEMINI_API_KEY`) | Analisis kelayakan adopsi anak & kompatibilitas COTA; jika gagal selalu fallback ke aturan lokal (offline). |
+| Analisis Adopsi | **Logika/aturan lokal (tanpa model AI eksternal)** | Analisis kelayakan adopsi anak & kompatibilitas COTA berbasis aturan dan bobot skor. |
 | Database | **MySQL** (`db_panti_assholihin.sql`) | Skema lengkap data panti; dipakai sebagian endpoint dan sinkronisasi KV. |
 
 ---
@@ -90,7 +90,6 @@ Project ini adalah aplikasi web terjadi yang terdiri dari **dua sisi layanan**:
          └─────────────────────────────────────────────────────┘
                                     │
                                     ├──► MySQL (endpoint landing/stats, donations, gallery)
-                                    ├──► Gemini API (opsional, hanya jika API key diisi)
                                     └──► http://localhost:3001/api/anak (opsional, XAMPP)
 ```
 
@@ -135,14 +134,9 @@ Data seed ini bercampur dengan data asli di beberapa tampilan (lihat bagian Cata
 ## 5. Fitur Publik (Landing Page)
 
 Urutan komposisi di `LandingPage.jsx`:
-`IntroVideoOverlay (kondisional)` → `Navbar` → `Hero` → `AboutSection` → `Programs` → `ZakatCalculator` → `DonationAccounts` → `Stats` → `Gallery` → `Contact` → CTA `#ajukan-adopsi` → `Footer` → `DonationModal` → `AuthGateModal`.
+`Navbar` → `Hero` → `AboutSection` → `Programs` → `ZakatCalculator` → `DonationAccounts` → `Stats` → `Gallery` → `Contact` → CTA `#ajukan-adopsi` → `Footer` → `DonationModal` → `AuthGateModal`.
 
-### 5.1 Intro Video Overlay
-- Muncul jika `sessionStorage.assholihin_show_intro === '1'` (diset setelah donatur berhasil login).
-- Memutar video layar penuh tanpa suara: `gallery/video/potrait.mp4` untuk orientasi potret, `gallery/video/lanskap.mp4` untuk lanskap; bereaksi terhadap resize.
-- Ditutup dengan `onClose` yang menghapus flag intro.
-
-### 5.2 Navbar
+### 5.1 Navbar
 - Link navigasi: **Beranda, Program, Transparansi, Galeri** (anchor ke section).
 - Jika donatur **sudah login** (`localStorage.assholihin_auth_session`): tampil avatar/inisial yang mengarah ke `/portal-donatur`.
 - Jika belum: tombol **"Daftar"** mengarah ke `/portal-donatur?mode=register`.
@@ -326,7 +320,7 @@ Modal dengan **dua tab pembayaran**:
 - Data akun tersimpan di `localStorage.assholihin_registered_users`; sesi aktif di `localStorage.assholihin_auth_session`.
 - Dua akun demo bawaan selalu tersedia (lihat bagian Akun Uji Coba).
 - **Register:** Nama Lengkap, Nomor WhatsApp, Email, Kata Sandi, konfirmasi kata sandi (min 6 karakter), opsi "selalu anonim". Validasi: email/WA belum terdaftar, password cocok. Setelah daftar → langsung masuk & melihat dashboard.
-- **Login:** Email atau WhatsApp + kata sandi. Jika berhasil → menyimpan sesi, `sessionStorage.assholihin_show_intro = '1'` (intro video diputar di beranda), lalu `navigate('/')`.
+- **Login:** Email atau WhatsApp + kata sandi. Jika berhasil → menyimpan sesi, lalu `navigate('/')`.
 - Tampilan login/daftar yang aktif adalah layout **"auth slide"** (`auth-slide-page`, `AuthSlide.css`): panel form bergeser antara Login (kiri) dan Daftar (kanan) di atas latar galeri foto panti yang bergerak (loop atas-bawah). (Di kode masih terdapat layout kartu split-screen kedua yang tidak pernah terjangkau karena sudah ada `return` lebih awal — sisa/legacy.)
 - Logout menghapus sesi.
 
@@ -381,7 +375,7 @@ Sidebar dengan 3 menu inti:
   - `id`: `COTA-<timestamp>`
   - `status`: `MENUNGGU_VERIFIKASI`
   - `createdAt`: ISO string
-  - Field tambahan hasil normalisasi: `pekerjaanFinal`, `tempatTinggalFinal`, `alasanAdopsiFinal` (form juga memiliki nilai default `statusNikah: Menikah (>= 5 Tahun)`, `tempatTinggal: Rumah Milik Sendiri`).
+  - Field tambahan hasil normalisasi: `pekerjaanFinal`, `tempatTinggalFinal`, `alasanAdopsiFinal` (status pernikahan dipilih lewat dropdown: `Belum menikah`, `Sudah menikah kurang dari 5 tahun`, `Sudah menikah lebih dari 5 tahun`, `Janda / Duda (Orang Tua Tunggal)`; nilai default `tempatTinggal: Rumah Milik Sendiri`).
 - Setelah tersimpan, event `assholihin-data-updated` dipancarkan (memicu push ke `api.php`).
 
 **Kartu Status Pengajuan:**
@@ -481,37 +475,27 @@ Saat admin login, `syncMidtransOrders(true)` berjalan:
 - **Aturan:** minimal harus ada **1 program aktif** — penghapusan program terakhir ditolak dengan toast.
 - ID baru: `prog-<timestamp>`; tersimpan di `assholihin_admin_programs`.
 
-### 10.8 Data Anak Asuh (`anak`) + AI Kelayakan Adopsi
-- **Kartu ringkasan AI:** jumlah anak **Layak Adopsi (skor ≥ 75)**, **Dialihkan ke Orang Tua Asuh/Foster (45–75)**, dan **Pembinaan Asrama (< 45)**.
-- **Engine AI lokal `evaluateChildAdoptionAI(child)`** — skor awal 50, lalu disesuaikan:
-  - **Status wali & nasab:** Yatim Piatu tanpa wali +30; Yatim Piatu masih ada kerabat +15; Dhuafa/orang tua kandung masih ada −35; lainnya −15.
-  - **Usia:** ≤ 6 tahun +20; 6–12 tahun +10; > 12 tahun −20.
-  - **Dokumen hukum:** Lengkap +15; Belum/Sengketa −30.
-  - **Psikologis:** Stabil +10; Trauma/konseling −25; lainnya −10.
-  - Skor akhir dibatasi **5–98**.
-  - **Putusan:**
-    - ≥ 75 → `LAYAK DIADOPSI (REKOMENDASI COTA)`
-    - 45–74 → `DIALIHKAN KE ORANG TUA ASUH (FOSTER)`
-    - < 45 → `TIDAK LAYAK ADOPSI (FOKUS ASRAMA)`
-- **Gemini AI opsional:** jika `VITE_GEMINI_API_KEY` tersedia, panel detail memanggil Gemini (`generateContent`, model `gemini-3.5-flash`) dengan prompt berbasis rujukan PP 54/2007 Pasal 12–13, Permensos 110/HUK/2009, dan prinsip nasab. Hasil JSON di-cache di `assholihin_gemini_adoption_cache`. Bila gagal/tidak ada key → fallback deterministik ke analisis lokal dan ditandai "Aturan Terintegrasi (Fallback Offline)".
-- **Panel detail AI:** skor donut/lingkaran, ringkasan, 4 aspek analisis (wali, usia, dokumen, psikologis), rekomendasi bernomor, tombol analisis ulang.
-- **CRUD Anak:** tambah/edit/hapus dengan field Nama, JK, Usia, Kategori (Yatim Piatu/Yatim/Dhuafa), Jenjang, Sekolah, Hafalan, Kesehatan, Status Mukim, Status Wali, Dokumen Hukum, Kondisi Psikologis, Latar Belakang. Data di `assholihin_admin_anak_v2` (dan `assholihin_admin_anak`).
+### 10.8 Data Anak Asuh (`anak`)
+- Modul ini hanya untuk pendataan anak asuh (CRUD), tanpa penilaian kelayakan adopsi atau pencocokan anak.
+- **CRUD Anak:** tambah/edit/hapus dengan field Nama, JK, Usia, Kategori (Yatim Piatu/Yatim/Piatu/Dhuafa), Jenjang, Sekolah, Hafalan, Kesehatan, Status Mukim, Status Wali, Dokumen Hukum, Kondisi Psikologis, Latar Belakang. Data di `assholihin_admin_anak_v3` (dan `assholihin_admin_anak`).
 - **Integrasi MySQL XAMPP opsional:** hanya saat hostname `localhost`/`127.0.0.1`, dashboard mencoba `GET http://localhost:3001/api/anak` (server `server.js`). Jika berhasil, indikator koneksi MySQL aktif dan data anak dipetakan ke format dashboard.
 - Export/Import Excel anak tersedia.
 
 ### 10.9 Pengajuan Adopsi / COTA (`pengajuan_adopsi`)
 - Sumber data: `assholihin_adoption_applications` (input form publik `/pengajuan-adopsi`, plus entri manual admin).
-- **Keamanan Nomor WhatsApp Admin:**
-  - Nomor WA admin disimpan di `assholihin_admin_wa` dan ditampilkan **ter-mask** (`maskWaCrypto`: 4 digit awal •••• 4 digit akhir).
-  - Perubahan nomor melalui modal: input nomor → tombol **Kirim Kode** menghasilkan OTP 6 digit acak (disimulasikan via toast) → masukkan kode → verifikasi & simpan. Format nomor otomatis `08...` → `628...`.
 - **CRUD COTA:** tambah manual / edit / hapus data pengajuan.
-- **Skor Kompatibilitas COTA lokal `evaluateCotaCompatibility`:**
-  - Skor awal 50; usia 30–55 tahun +20 (di luar itu −20); status nikah ≥ 5 tahun +15 (tunggal −15); penghasilan ≥ Rp 7,5 jt atau > Rp 15 jt +15 (< Rp 3,5 jt −15); dokumen Lengkap +10 (Belum −20); dibatasi 10–98.
-- **Analisis AI COTA (`handleTriggerCotaAI`):** menampilkan loader animasi 4 langkah `AiFlowLoader` minimal 3,2 detik; bila Gemini tersedia → analisis hukum COTA dengan rujukan PP 54/2007 Pasal 12–13 & Permensos 110/HUK/2009 (single parent diarahkan ke jalur khusus izin Menteri Sosial/Dinsos Provinsi); jika gagal memakai analisis lokal 4 alasan.
-- **Keputusan admin:** `DITERIMA`, `DITOLAK`, atau tetap `MENUNGGU_VERIFIKASI`.
-  - Jika `DITERIMA` dan ada nomor WA → otomatis membuka `wa.me/<nomor>` dengan pesan pemberitahuan diterima & lanjut verifikasi/Home Visit.
-  - Status tersimpan dan langsung tercermin di halaman publik `/pengajuan-adopsi` (via localStorage + event/sinkronisasi).
-- Panel detail menampilkan ringkasan AI, 4 aspek, rekomendasi, dan identitas pemohon.
+- **Skor Kelayakan COTA lokal `evaluateCotaCompatibility` (total 100%):**
+  - Usia 30–55 tahun = 30; 25–29 atau 56–60 tahun = 15; lainnya = 0.
+  - Status pernikahan > 5 tahun = 30; < 5 tahun = 15; belum menikah/orang tua tunggal = 0.
+  - Penghasilan > Rp 15 jt atau ≥ Rp 7,5 jt = 20; Rp 3,5–7,5 jt = 10; lainnya = 0.
+  - Dokumen Lengkap = 20; Sebagian = 10; Belum Lengkap = 0.
+- **Keputusan otomatis:** skor ≥ 75% → `MENUNGGU_VERIFIKASI` (ditinjau admin); skor < 75% → `DITOLAK` otomatis saat pengajuan dikirim.
+- **Tombol Detail:** langsung menampilkan panel **Hasil Analisis AI Kelayakan** (tanpa loader) berisi skor, data pemohon dari form publik, dokumen terunggah, dan 4 kriteria penilaian.
+- **Aksi pengajuan (ikon ringkas):**
+  - **Detail:** membuka panel analisis kelayakan pemohon.
+  - **Terima & Hubungi WA:** mengubah status menjadi `DITERIMA` sekaligus membuka `wa.me` ke nomor **No. WhatsApp Aktif** pemohon dengan pesan pemberitahuan diterima. Setelah diterima, tombol berubah menjadi **Hubungi WA**.
+  - **Tolak:** konfirmasi lalu mengubah status menjadi `DITOLAK` dan membuka `wa.me` ke nomor pemohon dengan pesan penolakan yang sopan.
+- Status tersimpan dan langsung tercermin di halaman publik `/pengajuan-adopsi` (via localStorage + event/sinkronisasi).
 - Daftar aplikasi yang menunggu verifikasi juga menjadi badge jumlah di menu sidebar.
 
 ### 10.10 Galeri Kegiatan (`gallery`)
@@ -545,7 +529,6 @@ Fungsi import membaca file `.xlsx` via SheetJS, memetakan kolom ke struktur data
 |---|---|
 | `assholihin_auth_session` | Sesi donatur yang sedang login (JSON). |
 | `assholihin_registered_users` | Daftar akun donatur terdaftar. |
-| `assholihin_show_intro` (sessionStorage) | Flag pemutaran intro video setelah login. |
 | `assholihin_donor_history` | Riwayat donasi publik/portal/admin (termasuk QRIS manual & metadata status). |
 | `donasi_meta_<orderId>` | Metadata lokal tiap order (nama, email, program, amount, payment_url, created_at, expires_at). |
 | `last_order_id` | Order ID terakhir yang dibuat. |
@@ -555,8 +538,7 @@ Fungsi import membaca file `.xlsx` via SheetJS, memetakan kolom ke struktur data
 | `assholihin_admin_programs` | Program donasi publik. |
 | `assholihin_admin_gallery` | Postingan galeri kegiatan. |
 | `assholihin_adoption_applications` | Pengajuan adopsi COTA. |
-| `assholihin_admin_wa` | Nomor WhatsApp admin (ter-mask di UI). |
-| `assholihin_gemini_adoption_cache` | Cache hasil analisis AI adopsi anak. |
+| `assholihin_admin_wa` | Nomor WhatsApp admin untuk tautan kontak di modal donasi. |
 | `assholihin_admin_read_badges`, `assholihin_admin_read_notifs` | Status baca badge & notifikasi admin. |
 | `assholihin_last_notif_id` | Notifikasi terakhir yang sudah ditampilkan sebagai toast. |
 
@@ -623,7 +605,6 @@ Database `panti_asuhan_db` — kompatibel untuk Web Donasi React + Dashboard Adm
    ```env
    VITE_API_BASE_URL=/api
    MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxxxxxxxxxxxxxx
-   VITE_GEMINI_API_KEY=opsional
    ```
 4. Jalankan `npm run dev` → buka `http://localhost:5173/`.
    - Dev server Vite sudah menyediakan middleware untuk endpoint `/api/v1/donation`, `/api/notification`, `/api/orders`, `/api/landing/payment/status/:orderId`, `/api/landing/payment/cancel` (sehingga pembayaran sandbox dapat diuji tanpa deploy Vercel).
@@ -636,7 +617,7 @@ npm run build   # hasil di folder dist/
 
 ### C. Deploy ke Vercel
 1. Import repositori ke Vercel (framework terdeteksi **Vite**, `vercel.json` sudah tersedia).
-2. Set environment variable: `MIDTRANS_SERVER_KEY`, `VITE_API_BASE_URL=/api`, opsional `VITE_GEMINI_API_KEY`, serta variabel MySQL (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`) bila endpoint statistik/donasi/galeri MySQL ingin aktif.
+2. Set environment variable: `MIDTRANS_SERVER_KEY`, `VITE_API_BASE_URL=/api`, serta variabel MySQL (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`) bila endpoint statistik/donasi/galeri MySQL ingin aktif.
 3. `vercel.json` menulis ulang semua rute non-`/api/`, non-`/img/`, non-`/assets/` ke `/index.html` agar React Router bekerja pada refresh halaman.
 
 ### D. Hosting cPanel (`siap-hosting/`)
@@ -658,7 +639,6 @@ npm run build   # hasil di folder dist/
 | 5 | **Data utama di localStorage** (kapasitas ±5–10 MB) dan gambar galeri/bukti transfer disimpan base64. | Data hilang jika pengguna membersihkan browser / ganti perangkat; gambar besar cepat memenuhi kuota. | Simpan data & media di MySQL/storage (S3/Cloudinary); jadikan localStorage hanya cache. |
 | 6 | **`pullFromServer` menimpa localStorage** dengan data server saat aplikasi dimuat; push mengirim seluruh key setiap event. | Potensi data lokal tertimpa data lama di server, atau race condition antar beberapa pengguna. | Tambahkan versioning/updated_at, merge strategis, atau migrasi penuh ke backend. |
 | 7 | **`api.php` KV terbuka tanpa autentikasi** (CORS `*`, key bebas). | Siapa pun yang mengetahui URL dapat membaca/menimpa data (`assholihin_admin_wa`, data anak, pengajuan adopsi). | Tambahkan token/API key, batasi akses, validasi key whitelist, dan pisahkan data sensitif. |
-| 8 | **Gemini model `gemini-3.5-flash`** pada kode kemungkinan bukan nama model yang valid di Google AI Studio. | Panggilan Gemini gagal → selalu memakai fallback aturan lokal. | Verifikasi nama model terbaru (mis. seri `gemini-1.5-flash`/`gemini-2.x-flash` sesuai dokumentasi) atau jadikan model dapat dikonfigurasi lewat env, dan log error-nya. |
 | 9 | **AI hanya alat bantu skrining**, belum menggantikan asesmen pekerja sosial, psikolog, dan penetapan pengadilan (PP 54/2007). | Keputusan berdasarkan skor bisa disalahartikan sebagai keputusan hukum. | Cantumkan disclaimer di UI/laporan; wajib verifikasi manual multi-pihak; uji validitas scoring. |
 | 10 | **Halaman `/payment` (DOKU) tidak terhubung ke endpoint yang ada** (`/landing/payment/create` tidak ada di `api/`). | Jika diakses langsung, pembayaran gagal. | Hapus kode legacy atau lengkapi endpoint-nya; arahkan donasi hanya lewat `DonationModal` Midtrans. |
 | 11 | **`TransactionSuccess` menganggap `paid` jika API gagal tetapi metadata lokal ada.** | Donatur bisa melihat kwitansi "Lunas" padahal pembayaran belum tentu terverifikasi. | Jangan pernah menandai lunas tanpa verifikasi server/Midtrans; tampilkan status "Menunggu Verifikasi". |
@@ -679,7 +659,7 @@ npm run build   # hasil di folder dist/
 3. **Donasi Offline/Tunai:** Admin mencatat manual di menu Riwayat Donatur (`MANUAL-...`) → kwitansi dapat dicetak.
 4. **Portal Donatur:** Login/daftar → kelola profil, foto, privasi (Hamba Allah) → pantau riwayat, bayar transaksi pending, batalkan, unduh E-Kwitansi.
 5. **Pengajuan Adopsi:** Login donatur → `/pengajuan-adopsi` → isi 2 langkah → `COTA-...` status `MENUNGGU_VERIFIKASI` → admin menilai kompatibilitas + AI → `DITERIMA`/`DITOLAK` (+ WhatsApp) → status tampil di halaman publik.
-6. **Manajemen Anak & AI:** Admin tambah/edit data anak → skor kelayakan otomatis (atau Gemini bila tersedia) → kategori Layak/Foster/Asrama.
+6. **Manajemen Anak & Analisis Kelayakan:** Admin tambah/edit data anak → skor kelayakan otomatis berbasis logika/aturan lokal → kategori Layak/Foster/Asrama.
 7. **Konten Publik:** Admin mengubah Program & Galeri → langsung tampil di landing page (melalui localStorage + sinkronisasi).
 8. **Pelaporan:** Admin memantau Ringkasan → Buku Kas → Laporan LPJ → Export CSV/Excel atau Cetak PDF.
 
@@ -690,8 +670,8 @@ npm run build   # hasil di folder dist/
 - **Apa:** Platform digital resmi LKSA Panti Asuhan As-Sholihin untuk donasi, transparansi, pengajuan adopsi, dan manajemen internal.
 - **Untuk siapa:** Masyarakat/donatur/muzakki (publik), calon orang tua angkat, pengurus & admin yayasan.
 - **Keunggulan:** alur donasi lengkap (Midtrans + QRIS manual), kalkulator zakat, portal donatur dengan E-Kwitansi, transparansi keuangan publik, dashboard admin dengan AI skrining kelayakan adopsi (PP 54/2007), Buku Kas & LPJ, import/export Excel.
-- **Teknologi:** React + Vite + Tailwind, Chart.js, GSAP/Framer Motion, Midtrans Snap, Vercel Functions/PHP `api.php`, MySQL, opsional Gemini AI.
-- **Yang perlu dilanjutkan (roadmap):** migrasi data & autentikasi ke backend penuh, pengamanan kredensial/API key, penyimpanan media di storage, integrasi penuh data adopsi ke database, dan validasi model AI.
+- **Teknologi:** React + Vite + Tailwind, Chart.js, GSAP/Framer Motion, Midtrans Snap, Vercel Functions/PHP `api.php`, MySQL.
+- **Yang perlu dilanjutkan (roadmap):** migrasi data & autentikasi ke backend penuh, pengamanan kredensial/API key, penyimpanan media di storage, integrasi penuh data adopsi ke database, dan validasi logika skor adopsi.
 
 ---
 

@@ -564,7 +564,6 @@ export default function DonorPortal() {
         }
 
         localStorage.setItem('assholihin_auth_session', JSON.stringify(found));
-        sessionStorage.setItem('assholihin_show_intro', '1');
         window.dispatchEvent(new Event('assholihin-auth-change'));
         navigate('/', { replace: true });
     };
@@ -630,14 +629,14 @@ export default function DonorPortal() {
         return (
             <AuthPage
                 context="public"
-                onSuccess={(user, role) => {
+                onSuccess={(user, role, mode) => {
                     if (role === 'ADMIN') {
                         navigate('/admin');
                         return;
                     }
                     setAuthUser(user);
-                    // Login (bukan daftar baru) → kembali ke beranda dengan intro
-                    if (sessionStorage.getItem('assholihin_show_intro') === '1') {
+                    // Login (bukan daftar baru) → kembali ke beranda
+                    if (mode === 'login') {
                         navigate('/', { replace: true });
                     }
                 }}

@@ -64,7 +64,16 @@ CREATE TABLE `anak` (
   `tempat_lahir` varchar(50) DEFAULT NULL,
   `tanggal_lahir` date DEFAULT NULL,
   `jenis_kelamin` enum('L','P') DEFAULT NULL,
-  `status_anak` enum('YATIM','PIATU','YATIM_PIATU') NOT NULL,
+  `status_anak` enum('YATIM','PIATU','YATIM_PIATU','DHUAFA') NOT NULL,
+  `usia` int UNSIGNED DEFAULT NULL,
+  `jenjang` varchar(100) DEFAULT NULL,
+  `sekolah` varchar(150) DEFAULT NULL,
+  `hafalan` varchar(100) DEFAULT NULL,
+  `kesehatan` varchar(150) DEFAULT NULL,
+  `status_mukim` varchar(100) DEFAULT NULL,
+  `status_wali` varchar(150) DEFAULT NULL,
+  `dokumen_hukum` varchar(150) DEFAULT NULL,
+  `kondisi_psikologis` varchar(150) DEFAULT NULL,
   `nama_ayah` varchar(100) DEFAULT NULL,
   `nama_ibu` varchar(100) DEFAULT NULL,
   `nama_wali` varchar(100) DEFAULT NULL,
@@ -73,7 +82,9 @@ CREATE TABLE `anak` (
   `no_hp_keluarga` varchar(20) DEFAULT NULL,
   `alamat_wali` text,
   `alamat_asal` text,
+  `alamat_orang_tua` text,
   `alasan_masuk` text,
+  `latar_belakang` text,
   `tanggal_masuk` date DEFAULT NULL,
   `tanggal_keluar` date DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -137,7 +148,6 @@ CREATE TABLE `growth_monitoring` (
   `z_score_berat` decimal(5,2) DEFAULT NULL,
   `z_score_tinggi` decimal(5,2) DEFAULT NULL,
   `status_gizi` enum('NORMAL','KURANG_GIZI','GIZI_BURUK','GIZI_LEBIH','OBESITAS','STUNTING','RESIKO_STUNTING','TINGGI') NOT NULL DEFAULT 'NORMAL',
-  `rekomendasi_ai` text,
   `catatan` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -375,21 +385,35 @@ CREATE TABLE `pengajuan_adopsi` (
   `whatsapp` varchar(32) NOT NULL,
   `status_nikah` varchar(100) DEFAULT NULL,
   `pekerjaan` varchar(150) DEFAULT NULL,
+  `pekerjaan_custom` varchar(150) DEFAULT NULL,
   `penghasilan` varchar(150) DEFAULT NULL,
   `tempat_tinggal` varchar(150) DEFAULT NULL,
   `alamat` text,
   `kesiapan_dokumen` varchar(255) DEFAULT NULL,
   `dokumen_uploads` longtext,
   `alasan_adopsi` text,
+  `setuju_privasi` tinyint(1) NOT NULL DEFAULT 0,
+  `setuju_pernyataan` tinyint(1) NOT NULL DEFAULT 0,
+  `skor_kelayakan` int UNSIGNED DEFAULT NULL,
   `status` enum('MENUNGGU_VERIFIKASI','DITERIMA','DITOLAK') NOT NULL DEFAULT 'MENUNGGU_VERIFIKASI',
-  `paired_child_id` bigint UNSIGNED DEFAULT NULL,
-  `paired_child_name` varchar(255) DEFAULT NULL,
-  `paired_at` timestamp NULL DEFAULT NULL,
+  `auto_decision` tinyint(1) NOT NULL DEFAULT 0,
+  `decided_at` timestamp NULL DEFAULT NULL,
+  `decision_reason` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_pengajuan`),
-  UNIQUE KEY `uniq_paired_child` (`paired_child_id`),
-  CONSTRAINT `fk_pengajuan_adopsi_anak` FOREIGN KEY (`paired_child_id`) REFERENCES `anak` (`id_anak`) ON DELETE SET NULL
+  KEY `idx_pengajuan_adopsi_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- PENYIMPANAN KV APLIKASI (Sinkronisasi localStorage React / Vercel / TiDB)
+-- ----------------------------------------------------------------------------
+DROP TABLE IF EXISTS `app_kv_store`;
+CREATE TABLE `app_kv_store` (
+  `kv_key` varchar(120) NOT NULL,
+  `kv_value` longtext,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`kv_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `pengaturan_pembayaran`;

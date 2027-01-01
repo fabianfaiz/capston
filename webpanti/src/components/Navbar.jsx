@@ -78,7 +78,7 @@ export default function Navbar({ onDonateClick }) {
                     </Link>
 
                     {/* 4 Core Links Only */}
-                    <div className="hidden md:flex items-center gap-7">
+                    <div className="hidden md:flex items-center gap-2">
                         {navLinks.map((link) => {
                             const active =
                                 link.to.includes('?')
@@ -89,8 +89,10 @@ export default function Navbar({ onDonateClick }) {
                                     key={link.name}
                                     to={link.to}
                                     className={clsx(
-                                        'text-sm font-semibold transition-colors',
-                                        active ? 'text-primary' : 'text-slate-600 hover:text-primary'
+                                        'px-3.5 py-1.5 rounded-lg text-sm font-semibold border transition-all',
+                                        active
+                                            ? 'bg-emerald-50 text-primary border-emerald-200/80 shadow-2xs'
+                                            : 'border-transparent text-slate-600 hover:bg-slate-50 hover:text-primary'
                                     )}
                                 >
                                     {link.name}

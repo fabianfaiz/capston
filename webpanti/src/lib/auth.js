@@ -103,7 +103,6 @@ export function loginAccount(identifier, password) {
     if (found) {
         try {
             localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(found));
-            sessionStorage.setItem('assholihin_show_intro', '1');
         } catch {
             // ignore
         }

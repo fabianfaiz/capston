@@ -299,9 +299,18 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
 
         // Catat pengajuan lebih dulu agar admin selalu mendeteksi donasi yang masuk,
         // walaupun gateway otomatis sedang tidak tersedia.
+        const currentUserId = (() => {
+            try {
+                const u = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
+                return u?.id ?? '';
+            } catch {
+                return '';
+            }
+        })();
         upsertDonation(
             {
                 id: orderId,
+                userId: currentUserId,
                 donorName,
                 email: donorEmail,
                 no_wa: formData.no_wa || '',

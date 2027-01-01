@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import DynamicIslandToast from './DynamicIslandToast';
 import AuthPage from './AuthPage';
 import { ADOPTION_DOCUMENTS, countUploadedDocuments } from '../lib/adoptionDocs';
+import { evaluateCotaCompatibility, ADOPTION_ELIGIBLE_THRESHOLD } from '../lib/adoptionAssessment';
 import {
     DEFAULT_ANAK_ASUH,
     DEFAULT_KAS_TRANSACTIONS,
@@ -39,7 +40,6 @@ import {
     updateDonation,
     removeDonation
 } from '../lib/donations';
-import AiFlowLoader from './AiFlowLoader';
 import CountUp from './CountUp';
 import {
     Chart as ChartJS,
@@ -101,143 +101,6 @@ ChartJS.register(
     Filler
 );
 
-const GEMINI_API_KEY =
-    import.meta.env.VITE_GEMINI_API_KEY ||
-    (typeof window !== 'undefined' ? window.__GEMINI_API_KEY__ || '' : '');
-const GEMINI_MODEL = 'gemini-3.5-flash';
-
-/**
- * Bobot penilaian kelayakan adopsi anak — total maksimum 100%.
- * Tidak ada nilai dasar (+50) dan tidak ada bobot minus; kriteria yang
- * tidak terpenuhi bernilai 0.
- */
-const BOBOT_ADOPSI_ANAK = {
-    waliTanpaWali: 35, // Yatim piatu & tanpa wali/kerabat
-    waliKerabat: 20, // Yatim piatu namun masih ada kerabat jauh
-    usiaDini: 30, // <= 6 tahun
-    usiaSekolah: 20, // 7 - 12 tahun
-    dokumenLengkap: 20,
-    dokumenSebagian: 10,
-    psikologisStabil: 15
-};
-
-/**
- * AI Engine untuk menyelidiki apakah anak layak diadopsi secara legal (PP 54/2007)
- * atau dialihkan ke Program Orang Tua Asuh (Foster Care) / Pembinaan Asrama.
- * Skor dihitung dari akumulasi bobot (maksimal 100), tanpa nilai awal dan tanpa minus.
- */
-function evaluateChildAdoptionAI(child) {
-    let score = 0;
-    const findings = [];
-    const age = Number(child.usia || 10);
-    const kategori = child.kategori || 'Yatim';
-    const wali = child.statusWali || 'Masih Ada Wali / Kerabat';
-    const dokumen = child.dokumenHukum || 'Sebagian (KK / Akta)';
-    const psikologis = child.kondisiPsikologis || 'Stabil & Siap Adaptasi';
-    const riwayatLatar =
-        child.latarBelakang ||
-        'Anak masuk ke panti karena keterbatasan ekonomi keluarga dan membutuhkan jaminan pendidikan.';
-
-    // 1. Analisis Status Wali & Nasab Keluarga (maks. 35%)
-    if (kategori === 'Yatim Piatu' && wali.includes('Tanpa Wali')) {
-        score += BOBOT_ADOPSI_ANAK.waliTanpaWali;
-        findings.push(
-            'Status Yatim Piatu tanpa wali kerabat aktif: Memenuhi syarat prioritas perlindungan keluarga pengganti.'
-        );
-    } else if (kategori === 'Yatim Piatu') {
-        score += BOBOT_ADOPSI_ANAK.waliKerabat;
-        findings.push(
-            'Status Yatim Piatu namun masih tercatat memiliki kerabat jauh: Memerlukan surat persetujuan pelepasan wali sebelum adopsi.'
-        );
-    } else if (kategori === 'Dhuafa' || wali.includes('Orang Tua Kandung')) {
-        // Tidak ada pengurangan skor (0 poin) — diarahkan ke skema Orang Tua Asuh.
-        findings.push(
-            'Masih memiliki orang tua/wali kandung: Berdasarkan PP 54/2007 & perlindungan nasab, tidak direkomendasikan putus hubungan keluarga (adopsi), melainkan lewat skema Orang Tua Asuh (Beasiswa).'
-        );
-    } else {
-        findings.push(
-            `Kategori ${kategori} (${wali}): Masih memiliki ikatan keluarga kandung yang sah.`
-        );
-    }
-
-    // 2. Analisis Usia Anak (PP No. 54 Tahun 2007: Prioritas < 6 thn, 6-12 thn, > 12 thn) (maks. 30%)
-    if (age <= 6) {
-        score += BOBOT_ADOPSI_ANAK.usiaDini;
-        findings.push(
-            `Usia ${age} tahun (Balita/Anak Dini): Sangat ideal untuk adaptasi psikologis pengangkatan anak resmi.`
-        );
-    } else if (age <= 12) {
-        score += BOBOT_ADOPSI_ANAK.usiaSekolah;
-        findings.push(
-            `Usia ${age} tahun (Usia Sekolah Dasar): Memenuhi kriteria adopsi dengan pendampingan Pekerja Sosial.`
-        );
-    } else {
-        findings.push(
-            `Usia ${age} tahun (Remaja SMP/SMA): Anak sudah mandiri di asrama, lebih tepat difokuskan pada Beasiswa Pendidikan & Tahfidz daripada adopsi.`
-        );
-    }
-
-    // 3. Analisis Dokumen Hukum & Berita Acara Dinsos (maks. 20%)
-    if (dokumen.includes('Lengkap')) {
-        score += BOBOT_ADOPSI_ANAK.dokumenLengkap;
-        findings.push(
-            'Dokumen Hukum Lengkap (Akta Kelahiran, Berita Acara Dinsos & Surat Penyerahan Resmi tersedia).'
-        );
-    } else if (dokumen.includes('Belum') || dokumen.includes('Sengketa')) {
-        findings.push(
-            'Dokumen Hukum Belum Lengkap / Dalam Penelusuran Keluarga: Secara legal belum dapat diajukan ke Sidang PIPA Dinsos.'
-        );
-    } else {
-        score += BOBOT_ADOPSI_ANAK.dokumenSebagian;
-        findings.push(
-            'Dokumen Administrasi Dasar tersedia (KK/Akta), namun belum ada Berita Acara Pelepasan Wali untuk adopsi pengadilan.'
-        );
-    }
-
-    // 4. Analisis Psikologis & Kesiapan Emosi (maks. 15%)
-    if (psikologis.includes('Stabil')) {
-        score += BOBOT_ADOPSI_ANAK.psikologisStabil;
-        findings.push('Asesmen Psikologis: Emosi anak stabil dan terbuka terhadap lingkungan keluarga baru.');
-    } else if (psikologis.includes('Trauma') || psikologis.includes('Konseling')) {
-        findings.push(
-            'Asesmen Psikologis: Anak masih dalam tahap pemulihan trauma/konseling, wajib tetap dalam pengawasan pengasuh asrama.'
-        );
-    } else {
-        findings.push(
-            'Asesmen Psikologis: Anak lebih nyaman tinggal bersama teman sebaya di asrama panti.'
-        );
-    }
-
-    // Total bobot maksimum = 35 + 30 + 20 + 15 = 100
-    const finalScore = Math.max(0, Math.min(100, score));
-
-    let verdict = 'TIDAK LAYAK ADOPSI (FOKUS ASRAMA)';
-    let badgeColor = 'bg-red-50 text-red-700 border-red-200';
-    let recommendation =
-        'Anak wajib tetap diasuh di dalam asrama Panti Asuhan As-Sholihin dan tidak dibuka untuk pengajuan adopsi COTA.';
-
-    if (finalScore >= 75) {
-        verdict = 'LAYAK DIADOPSI (REKOMENDASI COTA)';
-        badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        recommendation =
-            'Memenuhi syarat kelayakan PP No. 54/2007. Dapat dilanjutkan ke tahap verifikasi Calon Orang Tua Angkat, Home Visit Pekerja Sosial, dan Sidang Tim PIPA Dinsos.';
-    } else if (finalScore >= 45) {
-        verdict = 'DIALIHKAN KE ORANG TUA ASUH (FOSTER)';
-        badgeColor = 'bg-amber-50 text-amber-800 border-amber-200';
-        recommendation =
-            'Tidak direkomendasikan untuk adopsi putus wali. Sangat direkomendasikan untuk Program Orang Tua Asuh (Kafalah SPP & Biaya Hidup Bulanan).';
-    }
-
-    return {
-        score: finalScore,
-        verdict,
-        badgeColor,
-        recommendation,
-        findings,
-        riwayatLatar
-    };
-}
-
 export default function AdminDashboard() {
     const navigate = useNavigate();
 
@@ -290,35 +153,21 @@ export default function AdminDashboard() {
         }
     });
 
-    const [selectedAnakForAI, setSelectedAnakForAI] = useState(null);
     const [openInfoAnakId, setOpenInfoAnakId] = useState(null);
     const [selectedCotaForAI, setSelectedCotaForAI] = useState(null);
-    const [cotaAiAnalyzing, setCotaAiAnalyzing] = useState(false);
-    const [cotaAiStep, setCotaAiStep] = useState(0);
-    const [cotaGeminiMap, setCotaGeminiMap] = useState({});
-    const [showWaModal, setShowWaModal] = useState(false);
-    const [waDraft, setWaDraft] = useState('');
-    const [waOtpSent, setWaOtpSent] = useState('');
-    const [waOtpInput, setWaOtpInput] = useState('');
+    const [confirmAcceptCota, setConfirmAcceptCota] = useState(null);
     const [showCotaForm, setShowCotaForm] = useState(false);
     const [editingCotaId, setEditingCotaId] = useState(null);
     const [cotaForm, setCotaForm] = useState({
         namaLengkap: '',
         usia: 34,
         whatsapp: '',
-        statusNikah: 'Menikah (>= 5 Tahun)',
+        statusNikah: 'Belum menikah',
         pekerjaan: 'Pegawai Swasta / BUMN',
         penghasilan: 'Rp 7.500.000 - Rp 15.000.000 / bulan',
         tempatTinggal: 'Rumah Milik Sendiri',
         alasanAdopsi: 'Ingin memberikan kasih sayang & pendidikan layak',
         kesiapanDokumen: 'Lengkap (KTP, KK, Akta Nikah, SKCK, Ket. Sehat)'
-    });
-    const [adminWaNumber, setAdminWaNumber] = useState(() => {
-        try {
-            return localStorage.getItem('assholihin_admin_wa') || '6281234567890';
-        } catch {
-            return '6281234567890';
-        }
     });
     const [mysqlConnected, setMysqlConnected] = useState(false);
     const [cotaApplications, setCotaApplications] = useState(() => {
@@ -329,15 +178,6 @@ export default function AdminDashboard() {
             return [];
         }
     });
-    const [geminiAnalysisMap, setGeminiAnalysisMap] = useState(() => {
-        try {
-            const raw = localStorage.getItem('assholihin_gemini_adoption_cache');
-            return raw ? JSON.parse(raw) : {};
-        } catch {
-            return {};
-        }
-    });
-    const [geminiLoadingMap, setGeminiLoadingMap] = useState({});
 
     const [kasList, setKasList] = useState(() => {
         try {
@@ -472,132 +312,6 @@ export default function AdminDashboard() {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    useEffect(() => {
-        try {
-            localStorage.setItem('assholihin_gemini_adoption_cache', JSON.stringify(geminiAnalysisMap));
-        } catch {
-            // ignore
-        }
-    }, [geminiAnalysisMap]);
-
-    /**
-     * Memanggil Gemini 3.5 Flash API untuk analisis adopsi anak secara mendalam
-     */
-    const requestGeminiAdoptionAnalysis = async (child, forceRefresh = false) => {
-        if (!child) return;
-        const childKey = `${child.id}_${child.nama}_${child.usia}_${child.statusWali || ''}_${child.dokumenHukum || ''}`;
-
-        if (!forceRefresh && geminiAnalysisMap[childKey]) {
-            return;
-        }
-
-        setGeminiLoadingMap((prev) => ({ ...prev, [child.id]: true }));
-
-        const prompt = `Anda adalah sistem AI Pakar Hukum Adopsi Anak & Perlindungan Anak Indonesia.
-Gunakan HANYA rujukan hukum yang benar berikut ini (jangan mengarang nomor pasal):
-- PP No. 54 Tahun 2007 Pasal 12: Kategori usia anak yang diangkat adalah (a) di bawah 6 tahun = prioritas utama; (b) 6 sampai di bawah 12 tahun = hanya jika ada alasan mendesak; (c) 12 sampai di bawah 18 tahun = hanya jika memerlukan perlindungan khusus.
-- PP No. 54 Tahun 2007 Pasal 13: Syarat COTA meliputi usia 30-55 tahun, seagama dengan anak, menikah minimal 5 tahun, maksimal 1 anak, sehat jasmani/rohani, berkelakuan baik, mampu ekonomi/sosial.
-- Permensos No. 110/HUK/2009 tentang Persyaratan Pengangkatan Anak.
-- Pengangkatan anak TIDAK memutus hubungan darah dengan orang tua kandung.
-
-Analisis kasus anak asuh berikut:
-- Nama: ${child.nama}
-- Usia: ${child.usia} tahun
-- Jenis Kelamin: ${child.jk}
-- Kategori Panti: ${child.kategori || 'Yatim'}
-- Status Wali / Nasab: ${child.statusWali || 'Tanpa Wali / Terlantar'}
-- Dokumen Hukum: ${child.dokumenHukum || 'Lengkap (Akta + Berita Acara Dinsos)'}
-- Kondisi Psikologis: ${child.kondisiPsikologis || 'Stabil & Siap Adaptasi'}
-- Kronologi & Latar Belakang: ${child.latarBelakang || 'Anak masuk panti untuk pemenuhan kebutuhan pengasuhan dan pendidikan.'}
-
-Rubrik skor 0-100 (total bobot 100%, TANPA nilai dasar +50 dan TANPA pengurangan/minus):
-- Status wali/nasab (maks. 35): yatim piatu tanpa wali 35; yatim piatu masih ada kerabat 20; lainnya 0.
-- Usia anak (maks. 30): <= 6 tahun 30; 7-12 tahun 20; > 12 tahun 0.
-- Dokumen hukum (maks. 20): lengkap 20; sebagian 10; belum lengkap 0.
-- Kondisi psikologis (maks. 15): stabil 15; lainnya 0.
-
-Berikan asesmen objektif, akurat secara hukum pengangkatan anak di Indonesia. Balas HANYA JSON murni (tanpa format markdown atau tanda petik backtick):
-{
-  "score": 92,
-  "verdict": "LAYAK DIADOPSI (REKOMENDASI COTA)",
-  "statusType": "success",
-  "summary": "Penjelasan ringkas kelayakan adopsi dalam 2-3 kalimat lugas.",
-  "analysis": {
-    "wali": "Analisis status perwalian dan nasab hukum",
-    "usia": "Analisis kesesuaian kategori usia anak",
-    "dokumen": "Analisis kelengkapan dokumen legal dan sidang PIPA",
-    "psikologis": "Analisis kondisi psikologis dan masa adaptasi"
-  },
-  "recommendations": [
-    "Langkah konkret 1",
-    "Langkah konkret 2",
-    "Langkah konkret 3"
-  ]
-}`;
-
-        try {
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
-            const response = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }]
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(`Gemini API error: ${response.status}`);
-            }
-
-            const data = await response.json();
-            let rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            // Membersihkan tanda backtick bila ada
-            rawText = rawText.replace(/```json/gi, '').replace(/```/g, '').trim();
-            const parsed = JSON.parse(rawText);
-
-            setGeminiAnalysisMap((prev) => ({
-                ...prev,
-                [childKey]: {
-                    ...parsed,
-                    analyzedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-                    source: 'Gemini 3.5 Flash'
-                }
-            }));
-            showToast(`Analisis Gemini AI selesai untuk ${child.nama}!`);
-        } catch (err) {
-            console.warn('Gemini AI fetch fallback to local:', err);
-            // Fallback deterministic
-            const fallback = evaluateChildAdoptionAI(child);
-            setGeminiAnalysisMap((prev) => ({
-                ...prev,
-                [childKey]: {
-                    score: fallback.score,
-                    verdict: fallback.verdict,
-                    statusType: fallback.score >= 75 ? 'success' : fallback.score >= 45 ? 'warning' : 'danger',
-                    summary: fallback.recommendation,
-                    analysis: {
-                        wali: fallback.findings[0] || 'Evaluasi status perwalian standar asrama.',
-                        usia: fallback.findings[1] || 'Kesesuaian usia menurut PP No. 54/2007.',
-                        dokumen: fallback.findings[2] || 'Kelengkapan administrasi asrama.',
-                        psikologis: fallback.findings[3] || 'Kondisi psikologis anak terpantau baik.'
-                    },
-                    recommendations: [
-                        'Verifikasi dokumen berkala bersama pengurus yayasan.',
-                        fallback.score >= 75
-                            ? 'Koordinasi dengan Tim PIPA Dinsos terkait kelayakan COTA.'
-                            : 'Fokuskan anak pada program pendidikan asrama & Orang Tua Asuh.',
-                        'Pantau perkembangan emosional dan hafalan Al-Quran secara berkelanjutan.'
-                    ],
-                    analyzedAt: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-                    source: 'Aturan Terintegrasi (Fallback Offline)'
-                }
-            }));
-            showToast(`Analisis lokal siap untuk ${child.nama}`);
-        } finally {
-            setGeminiLoadingMap((prev) => ({ ...prev, [child.id]: false }));
-        }
-    };
-
     // Sinkronisasi otomatis dengan MySQL XAMPP (hanya saat dijalankan di localhost)
     useEffect(() => {
         const isLocal =
@@ -627,33 +341,8 @@ Berikan asesmen objektif, akurat secara hukum pengangkatan anak di Indonesia. Ba
         setTimeout(() => setToastMessage(''), 4000);
     };
 
-    // Rubrik kelayakan COTA bertingkat: total bobot 100%, tanpa nilai dasar +50 & tanpa minus.
-    // Usia maks 30, pernikahan maks 30, penghasilan maks 20, dokumen maks 20.
-    const evaluateCotaCompatibility = (app) => {
-        let score = 0;
-
-        // 1. Usia Pemohon (maks. 30%)
-        const age = Number(app.usia || 30);
-        if (age >= 30 && age <= 55) score += 30;
-        else if ((age >= 25 && age <= 29) || (age >= 56 && age <= 60)) score += 15;
-
-        // 2. Status Pernikahan (maks. 30%)
-        const nikah = String(app.statusNikah || '');
-        if (nikah.includes('>= 5')) score += 30;
-        else if (nikah.toLowerCase().includes('menikah')) score += 15;
-
-        // 3. Penghasilan Bulanan (maks. 20%)
-        const gaji = String(app.penghasilan || '');
-        if (gaji.includes('7.500') || gaji.includes('> Rp 15')) score += 20;
-        else if (gaji.includes('3.500.000 - Rp 7.500.000')) score += 10;
-
-        // 4. Kelengkapan Dokumen (maks. 20%)
-        const dok = String(app.kesiapanDokumen || '');
-        if (dok.includes('Lengkap') && !dok.includes('Belum')) score += 20;
-        else if (dok.includes('Sebagian')) score += 10;
-
-        return Math.max(0, Math.min(100, score));
-    };
+    const autoStatusFor = (app) =>
+        evaluateCotaCompatibility(app) >= ADOPTION_ELIGIBLE_THRESHOLD ? 'MENUNGGU_VERIFIKASI' : 'DITOLAK';
 
     const formatWaNumber = (raw) => {
         const digits = String(raw || '').replace(/[^0-9]/g, '');
@@ -667,165 +356,95 @@ Berikan asesmen objektif, akurat secara hukum pengangkatan anak di Indonesia. Ba
         return `${clean.slice(0, 4)}••••${clean.slice(-4)}`;
     };
 
-    const getScoreBadgeClass = (pct) => {
-        if (pct >= 80) return 'bg-emerald-50 text-emerald-700 border-emerald-200';
-        if (pct >= 60) return 'bg-sky-50 text-sky-700 border-sky-200';
-        if (pct >= 40) return 'bg-amber-50 text-amber-700 border-amber-200';
-        return 'bg-rose-50 text-rose-700 border-rose-200';
-    };
+    const getScoreBadgeClass = (pct) =>
+        pct >= ADOPTION_ELIGIBLE_THRESHOLD
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-rose-50 text-rose-700 border-rose-200';
 
-    const getScoreBarClass = (pct) => {
-        if (pct >= 80) return 'bg-emerald-500';
-        if (pct >= 60) return 'bg-sky-500';
-        if (pct >= 40) return 'bg-amber-500';
-        return 'bg-rose-500';
-    };
+    const getScoreBarClass = (pct) =>
+        pct >= ADOPTION_ELIGIBLE_THRESHOLD ? 'bg-emerald-500' : 'bg-rose-500';
 
-    const handleTriggerCotaAI = async (app) => {
+    const handleTriggerCotaAI = (app) => {
         setSelectedCotaForAI(app);
-        setCotaAiAnalyzing(true);
-        setCotaAiStep(1);
-
-        const stepTimers = [
-            setTimeout(() => setCotaAiStep(2), 800),
-            setTimeout(() => setCotaAiStep(3), 1600),
-            setTimeout(() => setCotaAiStep(4), 2400)
-        ];
-
-        const minDelay = new Promise((resolve) => setTimeout(resolve, 3200));
-
-        const geminiPromise = (async () => {
-            if (!GEMINI_API_KEY) return null;
-            try {
-                const prompt = `Anda adalah AI Pakar Asesmen Kelayakan Calon Orang Tua Angkat.
-Gunakan HANYA rujukan hukum resmi: PP No. 54 Tahun 2007 Pasal 12 & Pasal 13, serta Permensos No. 110/HUK/2009 (jangan mengarang pasal lain).
-Catatan penting: Usia COTA 30-55 tahun, seagama dengan anak, menikah minimal 5 tahun, maksimal 1 anak, sehat jasmani/rohani, berkelakuan baik. Untuk Orang Tua Tunggal (single parent), arahkan ke Jalur Khusus Izin Menteri Sosial / Dinsos Provinsi, jangan langsung ditolak.
-
-Evaluasi pemohon berikut:
-- Nama: ${app.namaLengkap} (${app.kewarganegaraan || 'WNI'}, Agama: ${app.agama || 'Islam'})
-- Usia: ${app.usia} tahun
-- Status Nikah: ${app.statusNikah}
-- Jumlah Anak Saat Ini: ${app.jumlahAnak || '0'}
-- Pekerjaan: ${app.pekerjaanFinal || app.pekerjaan}
-- Penghasilan: ${app.penghasilan}
-- Tempat Tinggal: ${app.tempatTinggalFinal || app.tempatTinggal}
-- Kesehatan & SKCK: ${app.sehatJasmaniRohani || 'Sehat'} | ${app.bebasPidana || 'Baik'}
-- Alasan Adopsi: ${app.alasanAdopsiFinal || app.alasanAdopsi}
-- Kesiapan Dokumen: ${app.kesiapanDokumen}
-
-Rubrik skor 0-100 (total bobot 100%, TANPA nilai dasar +50 dan TANPA pengurangan/minus):
-- Usia ideal 30-55 tahun: 30 poin.
-- Status menikah minimal 5 tahun: 30 poin (single parent diarahkan ke jalur khusus, 0 poin).
-- Penghasilan >= Rp 7.500.000/bulan: 20 poin.
-- Kesiapan dokumen lengkap: 20 poin.
-
-Balas HANYA JSON murni tanpa markdown:
-{
-  "score": 82,
-  "summary": "Ringkasan 1-2 kalimat penilaian objektif.",
-  "reasons": [
-    {"title": "Usia & Kematangan", "status": "Memenuhi", "desc": "Penjelasan singkat"},
-    {"title": "Stabilitas Pernikahan", "status": "Memenuhi", "desc": "Penjelasan singkat"},
-    {"title": "Ekonomi & Hunian", "status": "Memenuhi", "desc": "Penjelasan singkat"},
-    {"title": "Kesiapan Dokumen Legal", "status": "Memenuhi", "desc": "Penjelasan singkat"}
-  ]
-}`;
-                const res = await fetch(
-                    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
-                    {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-                    }
-                );
-                if (!res.ok) return null;
-                const data = await res.json();
-                let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-                raw = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
-                const parsed = JSON.parse(raw);
-                return { ...parsed, source: 'Gemini 3.5 Flash' };
-            } catch {
-                return null;
-            }
-        })();
-
-        const [geminiRes] = await Promise.all([geminiPromise, minDelay]);
-        stepTimers.forEach(clearTimeout);
-        if (geminiRes) {
-            setCotaGeminiMap((prev) => ({ ...prev, [app.id]: geminiRes }));
-        }
-        setCotaAiAnalyzing(false);
-        setCotaAiStep(0);
-    };
-
-    const handleSendWaVerification = () => {
-        const clean = formatWaNumber(waDraft);
-        if (clean.length < 9) {
-            showToast('Masukkan nomor WhatsApp yang valid.');
-            return;
-        }
-        const code = String(Math.floor(100000 + Math.random() * 900000));
-        setWaOtpSent(code);
-        setWaOtpInput('');
-        showToast(`Kode verifikasi WA: ${code}`);
-    };
-
-    const handleVerifyAndSaveWa = (e) => {
-        e.preventDefault();
-        if (waOtpInput.trim() !== waOtpSent) {
-            showToast('Kode verifikasi tidak sesuai.');
-            return;
-        }
-        const clean = formatWaNumber(waDraft);
-        setAdminWaNumber(clean);
-        try {
-            localStorage.setItem('assholihin_admin_wa', clean);
-        } catch {
-            // ignore
-        }
-        setShowWaModal(false);
-        setWaOtpSent('');
-        setWaOtpInput('');
-        showToast('Nomor WhatsApp Admin berhasil diverifikasi & disimpan.');
     };
 
     const getCotaAnalysisReasons = (app) => {
         const age = Number(app.usia || 30);
+        const ageOk = age >= 30 && age <= 55;
+        const usiaStatus = ageOk ? 'Memenuhi' : (age >= 25 && age <= 29) || (age >= 56 && age <= 60) ? 'Perlu Tinjauan' : 'Belum Memenuhi';
+        const usiaTone = ageOk ? 'ok' : usiaStatus === 'Perlu Tinjauan' ? 'warn' : 'bad';
+
+        const nikah = String(app.statusNikah || '').toLowerCase();
+        const nikahLengkap = nikah.includes('lebih dari 5') || nikah.includes('>= 5') || nikah.includes('5 tahun atau lebih');
+        const nikahKurang = nikah.includes('kurang dari 5');
+        const nikahStatus = nikahLengkap ? 'Memenuhi' : nikahKurang ? 'Kurang dari 5 Tahun' : nikah.includes('belum menikah') ? 'Belum Menikah' : 'Orang Tua Tunggal';
+        const nikahTone = nikahLengkap ? 'ok' : nikahKurang ? 'warn' : 'bad';
+
+        const gaji = String(app.penghasilan || '');
+        const gajiSebagian = gaji.includes('3.500.000 - Rp 7.500.000');
+        const gajiPenuh = gaji.includes('> Rp 15') || (!gajiSebagian && gaji.includes('7.500'));
+        const gajiStatus = gajiPenuh ? 'Memenuhi' : gajiSebagian ? 'Sebagian' : 'Belum Memenuhi';
+        const gajiTone = gajiPenuh ? 'ok' : gajiSebagian ? 'warn' : 'bad';
+
+        const dok = String(app.kesiapanDokumen || '');
+        const dokLengkap = dok.includes('Lengkap') && !dok.includes('Belum');
+        const dokSebagian = dok.includes('Sebagian');
+        const dokStatus = dokLengkap ? 'Lengkap' : dokSebagian ? 'Sebagian' : 'Belum Lengkap';
+        const dokTone = dokLengkap ? 'ok' : dokSebagian ? 'warn' : 'bad';
+
         return [
             {
                 title: 'Usia & Kematangan Pemohon',
-                status: age >= 30 && age <= 55 ? 'Memenuhi' : 'Perlu Tinjauan',
-                desc:
-                    age >= 30 && age <= 55
-                        ? `Usia ${age} tahun berada pada rentang ideal (30–55 tahun) sesuai PP No. 54/2007.`
-                        : `Usia ${age} tahun berada di luar rentang ideal standar (30–55 tahun).`
+                status: usiaStatus,
+                tone: usiaTone,
+                desc: ageOk
+                    ? `Usia ${age} tahun berada pada rentang ideal (30–55 tahun) sesuai PP No. 54/2007.`
+                    : `Usia ${age} tahun berada di luar rentang ideal standar (30–55 tahun).`
             },
             {
                 title: 'Stabilitas Pernikahan',
-                status: (app.statusNikah || '').includes('>= 5') ? 'Memenuhi' : 'Catatan',
-                desc: `Status: ${app.statusNikah}. Menentukan stabilitas pengasuhan jangka panjang.`
+                status: nikahStatus,
+                tone: nikahTone,
+                desc: `Status Pernikahan: ${app.statusNikah || 'Belum menikah'}. Menentukan stabilitas pengasuhan jangka panjang.`
             },
             {
-                title: 'Kemampuan Ekonomi & Hunian',
-                status: (app.penghasilan || '').includes('< Rp 3.500') ? 'Perlu Tinjauan' : 'Memenuhi',
-                desc: `${app.pekerjaanFinal || app.pekerjaan} (${app.penghasilan}) • Hunian: ${app.tempatTinggalFinal || app.tempatTinggal}.`
+                title: 'Kemampuan Ekonomi',
+                status: gajiStatus,
+                tone: gajiTone,
+                desc: `Pekerjaan: ${app.pekerjaanFinal || app.pekerjaan || '-'} • Penghasilan: ${app.penghasilan || '-'}.`
             },
             {
                 title: 'Kesiapan Dokumen Legal',
-                status: (app.kesiapanDokumen || '').includes('Lengkap') ? 'Lengkap' : 'Belum Lengkap',
-                desc: app.kesiapanDokumen || 'Menunggu verifikasi berkas fisik.'
+                status: dokStatus,
+                tone: dokTone,
+                desc: dok || 'Belum ada dokumen diunggah.'
             }
         ];
     };
 
-    const handleCotaDecision = (appId, decision) => {
-        const target = cotaApplications.find((item) => item.id === appId);
-        const updated = cotaApplications.map((item) =>
-            item.id === appId
-                ? { ...item, status: decision, decidedAt: new Date().toISOString() }
-                : item
-        );
+    const handleAcceptCotaAndContactWa = (app) => {
+        if (!app) return;
+        const pct = evaluateCotaCompatibility(app);
+        if (pct < ADOPTION_ELIGIBLE_THRESHOLD) {
+            showToast('Pengajuan dengan skor di bawah 75% tidak dapat diterima.');
+            return;
+        }
+        const wa = formatWaNumber(app.whatsapp || '');
+        if (wa.length < 9) {
+            showToast('Nomor WhatsApp pemohon tidak valid atau belum diisi.');
+            return;
+        }
+
+        const updatedApp = {
+            ...app,
+            status: 'DITERIMA',
+            autoDecision: false,
+            decidedAt: new Date().toISOString(),
+            decisionReason: `Skor kelayakan ${pct}% memenuhi ambang 75% dan diterima admin.`
+        };
+        const updated = cotaApplications.map((item) => (item.id === app.id ? updatedApp : item));
         setCotaApplications(updated);
+        if (selectedCotaForAI?.id === app.id) setSelectedCotaForAI(updatedApp);
         try {
             localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
         } catch {
@@ -834,26 +453,63 @@ Balas HANYA JSON murni tanpa markdown:
         logHistory({
             entity: 'adopsi',
             action: 'status',
-            entityId: appId,
-            summary: `Pengajuan adopsi ${appId} a.n. ${target?.namaLengkap || '-'} ditetapkan ${decision}`,
-            before: target || null,
-            after: updated.find((item) => item.id === appId) || null,
+            entityId: app.id,
+            summary: `Pengajuan adopsi ${app.id} a.n. ${app.namaLengkap || '-'} diterima & dihubungi via WhatsApp`,
+            before: app,
+            after: updatedApp,
             actor: adminUser?.name || 'Admin'
         });
 
-        if (decision === 'DITERIMA' && target?.whatsapp) {
-            const wa = formatWaNumber(target.whatsapp);
+        const msg = encodeURIComponent(
+            `Assalamu'alaikum Bapak/Ibu ${app.namaLengkap || ''}, pengajuan adopsi Anda di Panti Asuhan As-Sholihin Candimulyo telah *DITERIMA* untuk melanjutkan ke tahap verifikasi berkas, Home Visit, dan Dinas Sosial. Mohon konfirmasi balasan melalui WhatsApp ini. Terima kasih.`
+        );
+        window.open(`https://wa.me/${wa}?text=${msg}`, '_blank', 'noopener,noreferrer');
+        showToast(
+            app.status === 'DITERIMA'
+                ? 'Chat WhatsApp pemohon dibuka kembali.'
+                : 'Pengajuan diterima & chat WhatsApp pemohon dibuka.'
+        );
+    };
+
+    const handleRejectCota = (app) => {
+        if (!app) return;
+        if (!window.confirm(`Tolak pengajuan adopsi a.n. ${app.namaLengkap || '-'}? Pemohon akan dikabari melalui WhatsApp.`)) return;
+
+        const updatedApp = {
+            ...app,
+            status: 'DITOLAK',
+            autoDecision: false,
+            decidedAt: new Date().toISOString(),
+            decisionReason: 'Ditolak admin setelah peninjauan.'
+        };
+        const updated = cotaApplications.map((item) => (item.id === app.id ? updatedApp : item));
+        setCotaApplications(updated);
+        if (selectedCotaForAI?.id === app.id) setSelectedCotaForAI(updatedApp);
+        try {
+            localStorage.setItem('assholihin_adoption_applications', JSON.stringify(updated));
+        } catch {
+            // ignore
+        }
+        logHistory({
+            entity: 'adopsi',
+            action: 'status',
+            entityId: app.id,
+            summary: `Pengajuan adopsi ${app.id} a.n. ${app.namaLengkap || '-'} ditolak admin`,
+            before: app,
+            after: updatedApp,
+            actor: adminUser?.name || 'Admin'
+        });
+
+        const wa = formatWaNumber(app.whatsapp || '');
+        if (wa.length >= 9) {
             const msg = encodeURIComponent(
-                `Assalamu'alaikum Bapak/Ibu ${target.namaLengkap}, pengajuan adopsi Anda (${target.id}) di Panti Asuhan As-Sholihin Candimulyo telah *DITERIMA* untuk tahap verifikasi lanjutan & Home Visit. Terima kasih.`
+                `Assalamu'alaikum Bapak/Ibu ${app.namaLengkap || ''}, terima kasih atas minat dan kepedulian Anda terhadap anak-anak asuh Panti Asuhan As-Sholihin Candimulyo. Setelah meninjau data yang diberikan, pengajuan adopsi ini belum dapat dilanjutkan pada tahap berikutnya. Kami tetap membuka kesempatan untuk mendukung melalui program donasi, orang tua asuh, atau kegiatan sosial lainnya.`
             );
             window.open(`https://wa.me/${wa}?text=${msg}`, '_blank', 'noopener,noreferrer');
+            showToast('Pengajuan ditolak & chat WhatsApp pemohon dibuka.');
+        } else {
+            showToast('Pengajuan ditolak. Nomor WhatsApp pemohon tidak tersedia.');
         }
-
-        showToast(
-            decision === 'DITERIMA'
-                ? 'Pengajuan adopsi COTA DITERIMA & notifikasi WA disiapkan.'
-                : 'Pengajuan adopsi COTA DITOLAK.'
-        );
     };
 
     const handleSaveCota = (e) => {
@@ -863,15 +519,40 @@ Balas HANYA JSON murni tanpa markdown:
             ? cotaApplications.find((item) => String(item.id) === String(editingCotaId)) || null
             : null;
         if (editingCotaId) {
-            updated = cotaApplications.map((item) =>
-                item.id === editingCotaId ? { ...item, ...cotaForm } : item
-            );
+            updated = cotaApplications.map((item) => {
+                if (item.id !== editingCotaId) return item;
+                const merged = { ...item, ...cotaForm };
+                const autoStatus = autoStatusFor(merged);
+                const status =
+                    autoStatus === 'DITOLAK'
+                        ? 'DITOLAK'
+                        : item.status === 'DITERIMA'
+                            ? 'DITERIMA'
+                            : item.status === 'DITOLAK'
+                                ? 'DITOLAK'
+                                : 'MENUNGGU_VERIFIKASI';
+                const skorKelayakan = evaluateCotaCompatibility(merged);
+                return {
+                    ...merged,
+                    skorKelayakan,
+                    status,
+                    autoDecision: status === 'DITOLAK',
+                    decidedAt: status === 'DITOLAK' ? item.decidedAt || new Date().toISOString() : null,
+                    decisionReason: status === 'DITOLAK' ? `Skor kelayakan ${skorKelayakan}% di bawah ambang 75%.` : ''
+                };
+            });
             showToast('Data pengajuan COTA diperbarui.');
         } else {
+            const skorKelayakan = evaluateCotaCompatibility(cotaForm);
+            const status = skorKelayakan >= ADOPTION_ELIGIBLE_THRESHOLD ? 'MENUNGGU_VERIFIKASI' : 'DITOLAK';
             const newApp = {
                 id: `COTA-${Date.now()}`,
                 ...cotaForm,
-                status: 'MENUNGGU_VERIFIKASI',
+                skorKelayakan,
+                status,
+                autoDecision: status === 'DITOLAK',
+                decidedAt: status === 'DITOLAK' ? new Date().toISOString() : null,
+                decisionReason: status === 'DITOLAK' ? `Skor kelayakan ${skorKelayakan}% di bawah ambang 75%.` : '',
                 createdAt: new Date().toISOString()
             };
             updated = [newApp, ...cotaApplications];
@@ -906,7 +587,7 @@ Balas HANYA JSON murni tanpa markdown:
             namaLengkap: app.namaLengkap || '',
             usia: app.usia || 34,
             whatsapp: app.whatsapp || '',
-            statusNikah: app.statusNikah || 'Menikah (>= 5 Tahun)',
+            statusNikah: app.statusNikah || 'Belum menikah',
             pekerjaan: app.pekerjaanFinal || app.pekerjaan || '',
             penghasilan: app.penghasilan || 'Rp 7.500.000 - Rp 15.000.000 / bulan',
             tempatTinggal: app.tempatTinggalFinal || app.tempatTinggal || 'Rumah Milik Sendiri',
@@ -1593,7 +1274,7 @@ Balas HANYA JSON murni tanpa markdown:
         setAdminUser(null);
     };
 
-    // Handlers Anak Asuh & AI Investigation
+    // Handlers Anak Asuh
     const handleSaveAnak = (e) => {
         e.preventDefault();
         let savedChild;
@@ -1601,7 +1282,7 @@ Balas HANYA JSON murni tanpa markdown:
         if (editingAnakId) {
             savedChild = { ...anakForm, id: editingAnakId, usia: Number(anakForm.usia) };
             setAnakList((prev) => prev.map((a) => (a.id === editingAnakId ? savedChild : a)));
-            showToast('Data anak & parameter AI kelayakan adopsi berhasil diperbarui.');
+            showToast('Data anak berhasil diperbarui.');
             logHistory({
                 entity: 'anak',
                 action: 'ubah',
@@ -1618,7 +1299,7 @@ Balas HANYA JSON murni tanpa markdown:
                 usia: Number(anakForm.usia)
             };
             setAnakList((prev) => [savedChild, ...prev]);
-            showToast('Data anak baru berhasil ditambahkan & dianalisis oleh AI.');
+            showToast('Data anak baru berhasil ditambahkan.');
             logHistory({
                 entity: 'anak',
                 action: 'tambah',
@@ -1628,7 +1309,6 @@ Balas HANYA JSON murni tanpa markdown:
                 actor: adminUser?.name || 'Admin'
             });
         }
-        setSelectedAnakForAI(savedChild);
         setShowAnakForm(false);
         setEditingAnakId(null);
     };
@@ -1656,7 +1336,6 @@ Balas HANYA JSON murni tanpa markdown:
     const handleDeleteAnak = (id) => {
         const beforeAnak = anakList.find((a) => String(a.id) === String(id)) || null;
         setAnakList((prev) => prev.filter((a) => a.id !== id));
-        if (selectedAnakForAI?.id === id) setSelectedAnakForAI(null);
         logHistory({
             entity: 'anak',
             action: 'hapus',
@@ -2641,8 +2320,6 @@ Balas HANYA JSON murni tanpa markdown:
         return readDonationHistory().some((d) => String(d.id) === String(id));
     }
 
-    const eligibleAdoptionCount = anakList.filter((a) => evaluateChildAdoptionAI(a).score >= 75).length;
-
     return (
         <div className="min-h-screen bg-surface bg-subtle-animated flex flex-col lg:flex-row relative overflow-x-clip">
             {/* Soft ambient background orbs */}
@@ -3093,7 +2770,7 @@ Balas HANYA JSON murni tanpa markdown:
                                 >
                                     <span className="flex items-center gap-2.5">
                                         <SparklesIcon className="w-4 h-4 text-emerald-600" />
-                                        <span>+ Tambah & Cek AI Kelayakan Adopsi Anak</span>
+                                        <span>+ Tambah Data Anak Asuh</span>
                                     </span>
                                 </button>
                                 <button
@@ -3174,7 +2851,7 @@ Balas HANYA JSON murni tanpa markdown:
                                 >
                                     <div className="flex items-center justify-between mb-2">
                                         <span className="text-xs font-semibold text-slate-500">
-                                            Anak Asuh &amp; AI Adopsi
+                                            Data Anak Asuh
                                         </span>
                                         <span className="p-2 rounded-lg bg-primary-light text-primary shrink-0">
                                             <SparklesIcon className="w-5 h-5" />
@@ -3182,12 +2859,9 @@ Balas HANYA JSON murni tanpa markdown:
                                     </div>
                                     <div className="text-[clamp(1.05rem,1.6vw,1.35rem)] font-bold text-slate-900 tabular-nums flex items-baseline gap-1.5 min-w-0">
                                         <CountUp target={anakList.length} suffix=" Santri" />
-                                        <span className="text-xs font-semibold text-emerald-700 shrink-0">
-                                            ({eligibleAdoptionCount} Layak)
-                                        </span>
                                     </div>
                                     <span className="text-[11px] text-primary font-semibold mt-1 block truncate">
-                                        Klik untuk Analisis AI &rarr;
+                                        Klik untuk Data Anak &rarr;
                                     </span>
                                 </div>
                             </div>
@@ -3748,282 +3422,6 @@ Balas HANYA JSON murni tanpa markdown:
                     {/* ==================================================================== */}
                     {activeMenu === 'anak' && (
                         <div className="space-y-6">
-                            {/* AI Detailed Investigation Panel (If a child is selected) */}
-                            {selectedAnakForAI && (() => {
-                                const fallback = evaluateChildAdoptionAI(selectedAnakForAI);
-                                const childKey = `${selectedAnakForAI.id}_${selectedAnakForAI.nama}_${selectedAnakForAI.usia}_${selectedAnakForAI.statusWali || ''}_${selectedAnakForAI.dokumenHukum || ''}`;
-                                const geminiData = geminiAnalysisMap[childKey];
-                                const isLoading = geminiLoadingMap[selectedAnakForAI.id];
-
-                                const score = geminiData ? geminiData.score : fallback.score;
-                                const verdict = geminiData ? geminiData.verdict : fallback.verdict;
-                                const summary = geminiData ? geminiData.summary : fallback.recommendation;
-                                const isPass = score >= 75;
-                                const isFoster = score >= 45 && score < 75;
-
-                                return (
-                                    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden transition-all duration-300">
-                                        {/* Elegant Header */}
-                                        <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-4">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-                                                    <SparklesIcon className="w-5 h-5 text-primary" />
-                                                </div>
-                                                <div>
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
-                                                            Penyelidikan AI Kelayakan Adopsi
-                                                        </span>
-                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
-                                                            {geminiData?.source || 'Gemini 3.5 Flash'}
-                                                        </span>
-                                                    </div>
-                                                    <h3 className="text-base font-bold text-slate-900">
-                                                        {selectedAnakForAI.nama}{' '}
-                                                        <span className="text-xs font-normal text-slate-500">
-                                                            ({selectedAnakForAI.usia} Thn • {selectedAnakForAI.kategori})
-                                                        </span>
-                                                    </h3>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <button
-                                                    type="button"
-                                                    disabled={isLoading}
-                                                    onClick={() => requestGeminiAdoptionAnalysis(selectedAnakForAI, true)}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-sm transition-colors disabled:opacity-50"
-                                                >
-                                                    <ArrowPathIcon className={`w-3.5 h-3.5 text-primary ${isLoading ? 'animate-spin' : ''}`} />
-                                                    <span>{isLoading ? 'Menganalisis...' : 'Analisis Ulang AI'}</span>
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSelectedAnakForAI(null)}
-                                                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-                                                    title="Tutup Panel"
-                                                >
-                                                    <XMarkIcon className="w-4 h-4" />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        <div className="p-6">
-                                            {isLoading ? (
-                                                <AiFlowLoader
-                                                    title="Sedang menyelidiki latar belakang anak dengan Gemini 3.5 Flash..."
-                                                    subtitle="Memeriksa kepatuhan PP No. 54/2007, nasab keluarga, usia, dan psikologis."
-                                                />
-                                            ) : (
-                                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                                                    {/* Left Column: Donut Score Gauge + Metadata Table */}
-                                                    <div className="lg:col-span-4 space-y-4">
-                                                        <div className="p-6 rounded-2xl bg-emerald-50/45 border border-emerald-100/90 text-center space-y-4">
-                                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                                                                Skor Kelayakan Adopsi
-                                                            </span>
-
-                                                            {/* Circular Donut Gauge */}
-                                                            <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
-                                                                <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-                                                                    <circle
-                                                                        cx="60"
-                                                                        cy="60"
-                                                                        r="50"
-                                                                        fill="none"
-                                                                        stroke="#e2e8f0"
-                                                                        strokeWidth="10"
-                                                                    />
-                                                                    <circle
-                                                                        cx="60"
-                                                                        cy="60"
-                                                                        r="50"
-                                                                        fill="none"
-                                                                        stroke={isPass ? '#065f46' : isFoster ? '#d97706' : '#e11d48'}
-                                                                        strokeWidth="10"
-                                                                        strokeLinecap="round"
-                                                                        strokeDasharray={314.16}
-                                                                        strokeDashoffset={314.16 * (1 - score / 100)}
-                                                                        className="transition-all duration-700"
-                                                                    />
-                                                                </svg>
-                                                                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                                                                    <span className="text-3xl font-extrabold text-slate-900 leading-none">
-                                                                        {score}
-                                                                    </span>
-                                                                    <span className="text-xs text-slate-500 mt-1">dari 100</span>
-                                                                </div>
-                                                            </div>
-
-                                                            <div>
-                                                                <span
-                                                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-white shadow-xs ${isPass
-                                                                        ? 'bg-emerald-800'
-                                                                        : isFoster
-                                                                            ? 'bg-amber-600'
-                                                                            : 'bg-rose-600'
-                                                                        }`}
-                                                                >
-                                                                    <span>&#10003;</span>
-                                                                    <span>{verdict}</span>
-                                                                </span>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Metadata Table */}
-                                                        <div className="rounded-2xl bg-slate-50/70 border border-slate-200/80 divide-y divide-slate-200/70 px-4">
-                                                            <div className="py-3 flex items-center justify-between gap-3 text-xs">
-                                                                <span className="text-slate-500">Status nasab</span>
-                                                                <span className="font-semibold text-slate-900 text-right">{selectedAnakForAI.statusWali}</span>
-                                                            </div>
-                                                            <div className="py-3 flex items-center justify-between gap-3 text-xs">
-                                                                <span className="text-slate-500">Dokumen</span>
-                                                                <span className="font-semibold text-slate-900 text-right">{selectedAnakForAI.dokumenHukum}</span>
-                                                            </div>
-                                                            <div className="py-3 flex items-center justify-between gap-3 text-xs">
-                                                                <span className="text-slate-500">Psikososial</span>
-                                                                <span className="font-semibold text-slate-900 text-right">{selectedAnakForAI.kondisiPsikologis}</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Right Column: Ringkasan AI + 4 Aspek + Rekomendasi Bernomor */}
-                                                    <div className="lg:col-span-8 space-y-5">
-                                                        {/* Ringkasan AI */}
-                                                        <div className="p-5 rounded-2xl bg-slate-50/60 border border-slate-200/80 space-y-2.5">
-                                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                                                                Ringkasan AI
-                                                            </span>
-                                                            <p className="text-sm text-slate-800 leading-relaxed">
-                                                                {summary}
-                                                            </p>
-                                                            <p className="text-xs text-slate-600 leading-relaxed pt-1">
-                                                                <strong className="text-slate-800">Latar belakang:</strong>{' '}
-                                                                {selectedAnakForAI.latarBelakang || 'Anak masuk ke asrama panti asuhan untuk pemenuhan hak pengasuhan dan pendidikan.'}
-                                                            </p>
-                                                        </div>
-
-                                                        {/* 4 Aspek Grid */}
-                                                        <div>
-                                                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3">
-                                                                Hasil Analisis 4 Aspek &middot; PP No. 54/2007 &amp; Permensos
-                                                            </h4>
-                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                                {[
-                                                                    {
-                                                                        title: 'Status Wali & Nasab',
-                                                                        desc: geminiData?.analysis?.wali || fallback.findings[0] || 'Kesesuaian hak perwalian terkonfirmasi.'
-                                                                    },
-                                                                    {
-                                                                        title: 'Kesesuaian Usia',
-                                                                        desc: geminiData?.analysis?.usia || fallback.findings[1] || 'Usia memenuhi kriteria pembinaan.'
-                                                                    },
-                                                                    {
-                                                                        title: 'Legalitas Dokumen',
-                                                                        desc: geminiData?.analysis?.dokumen || fallback.findings[2] || 'Dokumen administrasi dalam arsip.'
-                                                                    },
-                                                                    {
-                                                                        title: 'Psikologis & Emosi',
-                                                                        desc: geminiData?.analysis?.psikologis || fallback.findings[3] || 'Kesiapan adaptasi anak stabil.'
-                                                                    }
-                                                                ].map((aspect, i) => (
-                                                                    <div key={i} className="p-4 rounded-2xl bg-white border border-slate-200/80 flex items-start gap-3">
-                                                                        <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-xs font-bold mt-0.5">
-                                                                            &#10003;
-                                                                        </span>
-                                                                        <div className="space-y-1">
-                                                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-                                                                                {aspect.title}
-                                                                            </span>
-                                                                            <p className="text-xs text-slate-700 leading-relaxed">
-                                                                                {aspect.desc}
-                                                                            </p>
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Langkah Rekomendasi Bernomor */}
-                                                        <div className="p-5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-3">
-                                                            <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                                                Langkah Rekomendasi Bagi Pengurus Yayasan
-                                                            </h4>
-                                                            <ol className="space-y-2.5">
-                                                                {(geminiData?.recommendations || [
-                                                                    'Ajukan berkas permohonan ke Tim Pertimbangan Perizinan Pengangkatan Anak (PIPA) Dinas Sosial Provinsi.',
-                                                                    'Laksanakan penyerahan pengasuhan sementara (uji coba pengasuhan) minimal 6 bulan dengan pemantauan Pekerja Sosial.',
-                                                                    'Ajukan permohonan Penetapan Pengangkatan Anak ke Pengadilan Negeri atau Pengadilan Agama setempat.'
-                                                                ]).map((rec, idx) => (
-                                                                    <li key={idx} className="flex items-start gap-3 text-xs sm:text-sm text-slate-700">
-                                                                        <span className="w-5 h-5 rounded-full bg-emerald-800 text-white text-[11px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                                                                            {idx + 1}
-                                                                        </span>
-                                                                        <span className="leading-relaxed">{rec}</span>
-                                                                    </li>
-                                                                ))}
-                                                            </ol>
-                                                        </div>
-
-                                                        <div className="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
-                                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                                <div>
-                                                                    <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
-                                                                        Rekomendasi Anak yang Cocok (AI Matching)
-                                                                    </span>
-                                                                    <span className="text-[11px] text-slate-600">
-                                                                        Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status'}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                            <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                                                                {anakList
-                                                                    .map((child) => {
-                                                                        const childAi = evaluateChildAdoptionAI(child);
-                                                                        const prefUsia = selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia';
-                                                                        const prefJk = selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin';
-                                                                        const prefStatus = selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status';
-                                                                        const usiaOk =
-                                                                            prefUsia === 'Semua Usia' ||
-                                                                            (prefUsia.includes('Di bawah 6') && Number(child.usia) <= 6) ||
-                                                                            (prefUsia.includes('6 - 12') && Number(child.usia) >= 6 && Number(child.usia) <= 12) ||
-                                                                            (prefUsia.includes('Di atas 12') && Number(child.usia) > 12);
-                                                                        const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
-                                                                        const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
-                                                                        const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                        return { child, childAi, matchScore };
-                                                                    })
-                                                                    .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                    .map(({ child, childAi, matchScore }) => (
-                                                                        <div
-                                                                            key={child.id}
-                                                                            className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                                                        >
-                                                                            <div>
-                                                                                <span className="font-bold text-slate-900">{child.nama}</span>
-                                                                                <span className="block text-[11px] text-slate-500">
-                                                                                    {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
-                                                                                </span>
-                                                                            </div>
-                                                                            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                                {matchScore}% Cocok
-                                                                            </span>
-                                                                        </div>
-                                                                    ))}
-                                                            </div>
-                                                        </div>
-
-                                                        <p className="text-[11px] text-slate-400">
-                                                            Analisis ini dibuat oleh AI sebagai alat bantu. Keputusan akhir tetap pada Tim PIPA dan pengadilan.
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })()}
-
                             {/* Main Table & CRUD Form */}
                             <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-card space-y-5">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
@@ -4086,7 +3484,7 @@ Balas HANYA JSON murni tanpa markdown:
                                         <h3 className="text-sm font-bold text-slate-900">
                                             {editingAnakId
                                                 ? 'Edit Profil & Parameter Latar Belakang Anak'
-                                                : 'Input Data Anak & Parameter Penyelidikan AI Adopsi'}
+                                                : 'Input Data Anak Asuh'}
                                         </h3>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                             <div>
@@ -4150,7 +3548,7 @@ Balas HANYA JSON murni tanpa markdown:
                                             {/* Parameter Investigasi AI */}
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter AI] Status Wali / Keluarga
+                                                    Status Wali / Keluarga
                                                 </label>
                                                 <select
                                                     value={anakForm.statusWali}
@@ -4168,7 +3566,7 @@ Balas HANYA JSON murni tanpa markdown:
 
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter AI] Dokumen Hukum Adopsi
+                                                    Dokumen Hukum Adopsi
                                                 </label>
                                                 <select
                                                     value={anakForm.dokumenHukum}
@@ -4185,7 +3583,7 @@ Balas HANYA JSON murni tanpa markdown:
 
                                             <div>
                                                 <label className="block text-xs font-semibold text-primary mb-1">
-                                                    [Parameter AI] Asesmen Psikologis
+                                                    Asesmen Psikologis
                                                 </label>
                                                 <select
                                                     value={anakForm.kondisiPsikologis}
@@ -4219,7 +3617,7 @@ Balas HANYA JSON murni tanpa markdown:
 
                                         <div>
                                             <label className="block text-xs font-semibold text-primary mb-1">
-                                                [Parameter AI] Kronologi & Latar Belakang Keluarga Anak
+                                                Kronologi & Latar Belakang Keluarga Anak
                                             </label>
                                             <textarea
                                                 rows="2"
@@ -4228,7 +3626,7 @@ Balas HANYA JSON murni tanpa markdown:
                                                 onChange={(e) =>
                                                     setAnakForm({ ...anakForm, latarBelakang: e.target.value })
                                                 }
-                                                placeholder="Tuliskan riwayat asal-usul anak, kondisi orang tua/wali, dan alasan masuk panti untuk dianalisis AI..."
+                                                placeholder="Tuliskan riwayat asal-usul anak, kondisi orang tua/wali, dan alasan masuk panti..."
                                                 className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs"
                                             />
                                         </div>
@@ -4332,142 +3730,20 @@ Balas HANYA JSON murni tanpa markdown:
                     {/* ==================================================================== */}
                     {activeMenu === 'pengajuan_adopsi' && (
                         <div className="space-y-6">
-                            {/* Pengaturan Nomor WhatsApp Admin (Masked Crypto-Style + Popup Settings) */}
-                            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div>
-                                    <h3 className="text-sm font-bold text-slate-900">
-                                        Notifikasi WhatsApp Admin &amp; Pemohon
-                                    </h3>
-                                    <p className="text-xs text-slate-500">
-                                        Nomor WA Admin disamarkan demi keamanan. Klik ikon pengaturan untuk mengganti &amp; memverifikasi nomor.
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-mono font-bold text-slate-700">
-                                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                                        <span>{maskWaCrypto(adminWaNumber)}</span>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setWaDraft(adminWaNumber);
-                                            setWaOtpSent('');
-                                            setWaOtpInput('');
-                                            setShowWaModal(true);
-                                        }}
-                                        title="Pengaturan Nomor WA Admin"
-                                        className="p-2.5 rounded-xl border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-slate-600 hover:text-primary transition-colors shadow-2xs"
-                                    >
-                                        <KeyIcon className="w-4 h-4" />
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Popup Modal Ganti & Verifikasi Nomor WA Admin */}
-                            {showWaModal && (
-                                <div
-                                    className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
-                                    onClick={() => setShowWaModal(false)}
-                                >
-                                    <div
-                                        className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-elevated p-6 space-y-4"
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                                            <div>
-                                                <h3 className="text-base font-bold text-slate-900">
-                                                    Ganti &amp; Verifikasi Nomor WA Admin
-                                                </h3>
-                                                <p className="text-xs text-slate-500">
-                                                    Nomor saat ini: <span className="font-mono font-semibold">{maskWaCrypto(adminWaNumber)}</span>
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowWaModal(false)}
-                                                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
-                                            >
-                                                <XMarkIcon className="w-4 h-4" />
-                                            </button>
-                                        </div>
-
-                                        <form onSubmit={handleVerifyAndSaveWa} className="space-y-4">
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Nomor WhatsApp Baru
-                                                </label>
-                                                <div className="flex gap-2">
-                                                    <input
-                                                        type="tel"
-                                                        required
-                                                        value={waDraft}
-                                                        onChange={(e) => setWaDraft(e.target.value)}
-                                                        placeholder="62812xxxxxxxx"
-                                                        className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:outline-none focus:border-primary"
-                                                    />
-                                                    <button
-                                                        type="button"
-                                                        onClick={handleSendWaVerification}
-                                                        className="px-3.5 py-2 rounded-xl bg-emerald-50 text-primary hover:bg-primary hover:text-white border border-emerald-200 text-xs font-semibold transition-colors whitespace-nowrap"
-                                                    >
-                                                        Kirim Kode
-                                                    </button>
-                                                </div>
-                                            </div>
-
-                                            {waOtpSent && (
-                                                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                                                    <label className="block text-xs font-semibold text-slate-700">
-                                                        Masukkan 6 Digit Kode Verifikasi
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        required
-                                                        maxLength={6}
-                                                        value={waOtpInput}
-                                                        onChange={(e) => setWaOtpInput(e.target.value)}
-                                                        placeholder="Contoh: 123456"
-                                                        className="w-full px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-sm font-mono tracking-widest text-center focus:outline-none focus:border-primary"
-                                                    />
-                                                </div>
-                                            )}
-
-                                            <div className="flex justify-end gap-2 pt-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowWaModal(false)}
-                                                    className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600"
-                                                >
-                                                    Batal
-                                                </button>
-                                                <button
-                                                    type="submit"
-                                                    disabled={!waOtpSent}
-                                                    className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
-                                                >
-                                                    Verifikasi &amp; Simpan
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Panel Detail Analisis AI COTA (Dengan Animasi Scanning) */}
+                            {/* Panel Detail Analisis Kelayakan COTA */}
                             {selectedCotaForAI && (() => {
-                                const liveAi = cotaGeminiMap[selectedCotaForAI.id];
-                                const pct = liveAi?.score ?? evaluateCotaCompatibility(selectedCotaForAI);
-                                const reasons = liveAi?.reasons?.length ? liveAi.reasons : getCotaAnalysisReasons(selectedCotaForAI);
+                                const pct = evaluateCotaCompatibility(selectedCotaForAI);
+                                const reasons = getCotaAnalysisReasons(selectedCotaForAI);
                                 return (
                                     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
                                         <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
                                             <div className="flex items-center gap-3">
-                                                <div className={`w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center ${cotaAiAnalyzing ? 'animate-pulse' : ''}`}>
-                                                    <SparklesIcon className={`w-5 h-5 ${cotaAiAnalyzing ? 'animate-spin' : ''}`} />
+                                                <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+                                                    <SparklesIcon className="w-5 h-5" />
                                                 </div>
                                                 <div>
                                                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block">
-                                                        {cotaAiAnalyzing ? 'AI Sedang Memeriksa Data Pemohon...' : 'Hasil Analisis AI Kelayakan'}
+                                                        Hasil Analisis AI Kelayakan
                                                     </span>
                                                     <h3 className="text-base font-bold text-slate-900">
                                                         {selectedCotaForAI.namaLengkap} ({selectedCotaForAI.usia} Thn)
@@ -4483,13 +3759,7 @@ Balas HANYA JSON murni tanpa markdown:
                                             </button>
                                         </div>
 
-                                        {cotaAiAnalyzing ? (
-                                            <AiFlowLoader
-                                                title="Sedang menganalisis kelayakan pemohon dengan Gemini 3.5 Flash..."
-                                                subtitle="Memeriksa kepatuhan PP No. 54/2007, stabilitas keluarga, ekonomi, dan dokumen legal."
-                                            />
-                                        ) : (
-                                            <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                                        <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                                                 {/* Left: Circular Donut Gauge + Metadata + Decision */}
                                                 <div className="lg:col-span-4 space-y-4">
                                                     <div className="p-6 rounded-2xl bg-emerald-50/45 border border-emerald-100/90 text-center space-y-4">
@@ -4505,7 +3775,7 @@ Balas HANYA JSON murni tanpa markdown:
                                                                     cy="60"
                                                                     r="50"
                                                                     fill="none"
-                                                                    stroke={pct >= 75 ? '#065f46' : pct >= 50 ? '#d97706' : '#e11d48'}
+                                                                    stroke={pct >= ADOPTION_ELIGIBLE_THRESHOLD ? '#065f46' : '#e11d48'}
                                                                     strokeWidth="10"
                                                                     strokeLinecap="round"
                                                                     strokeDasharray={314.16}
@@ -4521,59 +3791,77 @@ Balas HANYA JSON murni tanpa markdown:
 
                                                         <div>
                                                             <span
-                                                                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-white shadow-xs ${pct >= 75 ? 'bg-emerald-800' : pct >= 50 ? 'bg-amber-600' : 'bg-rose-600'
+                                                                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold text-white shadow-xs ${pct >= ADOPTION_ELIGIBLE_THRESHOLD ? 'bg-emerald-800' : 'bg-rose-600'
                                                                     }`}
                                                             >
-                                                                <span>&#10003;</span>
+                                                                <span>{pct >= ADOPTION_ELIGIBLE_THRESHOLD ? '\u2713' : '\u2715'}</span>
                                                                 <span>
-                                                                    {pct >= 75 ? 'Layak Lanjut Verifikasi' : pct >= 50 ? 'Perlu Tinjauan Dinsos' : 'Belum Memenuhi Syarat'}
+                                                                    {pct >= ADOPTION_ELIGIBLE_THRESHOLD ? 'Layak Lanjut Verifikasi' : 'Ditolak Otomatis (Skor < 75%)'}
                                                                 </span>
                                                             </span>
                                                         </div>
-
-                                                        {selectedCotaForAI.status === 'MENUNGGU_VERIFIKASI' && (
-                                                            <div className="flex gap-2 pt-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        handleCotaDecision(selectedCotaForAI.id, 'DITERIMA');
-                                                                        setSelectedCotaForAI(null);
-                                                                    }}
-                                                                    className="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                                                                >
-                                                                    Terima &amp; Kirim WA
-                                                                </button>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        handleCotaDecision(selectedCotaForAI.id, 'DITOLAK');
-                                                                        setSelectedCotaForAI(null);
-                                                                    }}
-                                                                    className="flex-1 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
-                                                                >
-                                                                    Tolak
-                                                                </button>
-                                                            </div>
-                                                        )}
                                                     </div>
 
-                                                    <div className="rounded-2xl bg-slate-50/70 border border-slate-200/80 divide-y divide-slate-200/70 px-4 text-xs">
-                                                        <div className="py-2.5 flex justify-between gap-2">
-                                                            <span className="text-slate-500">Status</span>
-                                                            <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.statusNikah}</span>
-                                                        </div>
-                                                        <div className="py-2.5 flex justify-between gap-2">
-                                                            <span className="text-slate-500">Pekerjaan</span>
-                                                            <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.pekerjaanFinal || selectedCotaForAI.pekerjaan}</span>
-                                                        </div>
-                                                        <div className="py-2.5 flex justify-between gap-2">
-                                                            <span className="text-slate-500">Hunian</span>
-                                                            <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.tempatTinggalFinal || selectedCotaForAI.tempatTinggal}</span>
+                                                    <div className="px-1 py-1 text-xs space-y-0">
+                                                        <span className="block pt-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                            Data Pemohon (Form Publik)
+                                                        </span>
+                                                        <div className="divide-y divide-slate-200/70">
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Nama Perwakilan Orang Tua</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.namaLengkap || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">NIK</span>
+                                                                <span className="font-semibold text-slate-900 text-right font-mono">{selectedCotaForAI.nik || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Usia Perwakilan</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.usia ? `${selectedCotaForAI.usia} Tahun` : '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">No. WhatsApp Aktif</span>
+                                                                <span className="font-semibold text-slate-900 text-right font-mono">{selectedCotaForAI.whatsapp || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Status Pernikahan</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.statusNikah || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Pekerjaan</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.pekerjaanFinal || selectedCotaForAI.pekerjaan || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Penghasilan Bulanan</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.penghasilan || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Status Hunian / Tempat Tinggal</span>
+                                                                <span className="font-semibold text-slate-900 text-right">{selectedCotaForAI.tempatTinggalFinal || selectedCotaForAI.tempatTinggal || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Alamat Domisili Lengkap</span>
+                                                                <span className="font-semibold text-slate-900 text-right whitespace-pre-line">{selectedCotaForAI.alamat || '-'}</span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Preferensi Anak</span>
+                                                                <span className="font-semibold text-slate-900 text-right">
+                                                                    {[
+                                                                        selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak,
+                                                                        selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak,
+                                                                        selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak
+                                                                    ].filter(Boolean).join(' • ') || '-'}
+                                                                </span>
+                                                            </div>
+                                                            <div className="py-2.5 flex justify-between gap-3">
+                                                                <span className="text-slate-500 shrink-0">Catatan Preferensi Anak</span>
+                                                                <span className="font-semibold text-slate-900 text-right whitespace-pre-line">{selectedCotaForAI.prefCatatanAnak || '-'}</span>
+                                                            </div>
                                                         </div>
                                                     </div>
 
                                                     {/* Data lengkap dokumen yang diunggah pemohon dari form publik */}
-                                                    <div className="rounded-2xl bg-white border border-slate-200/80 p-4 space-y-2.5">
+                                                    <div className="px-1 space-y-2.5">
                                                         <div className="flex items-center justify-between gap-2">
                                                             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                                                 Dokumen Terunggah
@@ -4622,7 +3910,7 @@ Balas HANYA JSON murni tanpa markdown:
                                                             Ringkasan AI
                                                         </span>
                                                         <p className="text-sm text-slate-800 leading-relaxed">
-                                                            {liveAi?.summary || 'Hasil pra-skrining awal berdasarkan PP No. 54 Tahun 2007 dan Permensos No. 110/HUK/2009.'}
+                                                            {'Hasil pra-skrining awal berdasarkan PP No. 54 Tahun 2007 dan Permensos No. 110/HUK/2009.'}
                                                         </p>
                                                         <p className="text-xs text-slate-600 pt-1">
                                                             <strong className="text-slate-800">Alasan pengajuan:</strong>{' '}
@@ -4631,78 +3919,127 @@ Balas HANYA JSON murni tanpa markdown:
                                                     </div>
 
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                        {reasons.map((r, idx) => (
-                                                            <div key={idx} className="p-4 rounded-2xl bg-white border border-slate-200/80 flex items-start gap-3">
-                                                                <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 text-xs font-bold mt-0.5">
-                                                                    &#10003;
-                                                                </span>
-                                                                <div className="space-y-1 flex-1 min-w-0">
-                                                                    <div className="flex items-center justify-between gap-2">
-                                                                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{r.title}</span>
-                                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
-                                                                            {r.status}
-                                                                        </span>
-                                                                    </div>
-                                                                    <p className="text-xs text-slate-700 leading-relaxed">{r.desc}</p>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-
-                                                    <div className="p-5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-3">
-                                                        <div className="flex flex-wrap items-center justify-between gap-2">
-                                                            <div>
-                                                                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">
-                                                                    Rekomendasi Anak yang Cocok (AI Matching)
-                                                                </span>
-                                                                <span className="text-[11px] text-slate-600">
-                                                                    Preferensi pemohon: {selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia'} • {selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin'} • {selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status'}
-                                                                </span>
-                                                            </div>
-                                                        </div>
-                                                        <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-                                                            {anakList
-                                                                .map((child) => {
-                                                                    const childAi = evaluateChildAdoptionAI(child);
-                                                                    const prefUsia = selectedCotaForAI.prefUsiaAnak || selectedCotaForAI.usiaAnak || 'Semua Usia';
-                                                                    const prefJk = selectedCotaForAI.prefJkAnak || selectedCotaForAI.jkAnak || 'Semua Jenis Kelamin';
-                                                                    const prefStatus = selectedCotaForAI.prefStatusAnak || selectedCotaForAI.statusAnak || 'Semua Status';
-                                                                    const usiaOk =
-                                                                        prefUsia === 'Semua Usia' ||
-                                                                        (prefUsia.includes('Di bawah 6') && Number(child.usia) <= 6) ||
-                                                                        (prefUsia.includes('6 - 12') && Number(child.usia) >= 6 && Number(child.usia) <= 12) ||
-                                                                        (prefUsia.includes('Di atas 12') && Number(child.usia) > 12);
-                                                                    const jkOk = prefJk === 'Semua Jenis Kelamin' || child.jk === prefJk;
-                                                                    const statusOk = prefStatus === 'Semua Status' || child.kategori === prefStatus;
-                                                                    const matchScore = (usiaOk ? 40 : 0) + (jkOk ? 30 : 0) + (statusOk ? 30 : 0);
-                                                                    return { child, childAi, matchScore };
-                                                                })
-                                                                .sort((a, b) => b.matchScore - a.matchScore || b.childAi.score - a.childAi.score)
-                                                                .map(({ child, childAi, matchScore }) => (
-                                                                    <div
-                                                                        key={child.id}
-                                                                        className="p-3 rounded-xl border bg-white border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs"
-                                                                    >
-                                                                        <div>
-                                                                            <span className="font-bold text-slate-900">{child.nama}</span>
-                                                                            <span className="block text-[11px] text-slate-500">
-                                                                                {child.jk} • {child.usia} Thn • {child.kategori} • Skor Kelayakan Anak: {childAi.score}%
+                                                        {reasons.map((r, idx) => {
+                                                            const tone = r.tone || 'ok';
+                                                            const iconClass =
+                                                                tone === 'ok'
+                                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                                    : tone === 'warn'
+                                                                        ? 'bg-amber-50 text-amber-700'
+                                                                        : tone === 'info'
+                                                                            ? 'bg-sky-50 text-sky-700'
+                                                                            : 'bg-rose-50 text-rose-700';
+                                                            const pillClass =
+                                                                tone === 'ok'
+                                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                    : tone === 'warn'
+                                                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                                        : tone === 'info'
+                                                                            ? 'bg-sky-50 text-sky-700 border-sky-200'
+                                                                            : 'bg-rose-50 text-rose-700 border-rose-200';
+                                                            const iconSymbol = tone === 'ok' ? '\u2713' : tone === 'warn' ? '!' : tone === 'info' ? 'i' : '\u2715';
+                                                            return (
+                                                                <div key={idx} className="p-4 rounded-2xl bg-white border border-slate-200/80 flex items-start gap-3">
+                                                                    <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-xs font-bold mt-0.5 ${iconClass}`}>
+                                                                        {iconSymbol}
+                                                                    </span>
+                                                                    <div className="space-y-1 flex-1 min-w-0">
+                                                                        <div className="flex items-center justify-between gap-2">
+                                                                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{r.title}</span>
+                                                                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${pillClass}`}>
+                                                                                {r.status}
                                                                             </span>
                                                                         </div>
-                                                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${matchScore >= 70 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : matchScore >= 40 ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                                                                            {matchScore}% Cocok
-                                                                        </span>
+                                                                        <p className="text-xs text-slate-700 leading-relaxed">{r.desc}</p>
                                                                     </div>
-                                                                ))}
-                                                        </div>
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
 
                                                     <p className="text-[11px] text-slate-400">
-                                                        Analisis ini dibuat oleh AI sebagai alat bantu pra-skrining. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.
+                                                        Hasil pra-skrining berbasis aturan sebagai alat bantu. Keputusan akhir tetap pada Dinas Sosial, Tim PIPA, dan Pengadilan.
                                                     </p>
                                                 </div>
                                             </div>
-                                        )}
+                                    </div>
+                                );
+                            })()}
+
+                            {/* Modal Konfirmasi Terima Pengajuan */}
+                            {confirmAcceptCota && (() => {
+                                const pctConfirm = evaluateCotaCompatibility(confirmAcceptCota);
+                                return (
+                                    <div
+                                        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm"
+                                        onClick={() => setConfirmAcceptCota(null)}
+                                    >
+                                        <div
+                                            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-elevated p-6 space-y-4"
+                                            onClick={(e) => e.stopPropagation()}
+                                        >
+                                            <div className="flex items-start gap-3">
+                                                <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                                                    <CheckCircleIcon className="w-5 h-5" />
+                                                </span>
+                                                <div>
+                                                    <h3 className="text-base font-bold text-slate-900">
+                                                        Terima Pengajuan Adopsi?
+                                                    </h3>
+                                                    <p className="text-xs text-slate-500 mt-1">
+                                                        Pastikan data pemohon sudah ditinjau sebelum menerima pengajuan.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+                                                <div className="flex justify-between gap-2">
+                                                    <span className="text-slate-500">Nama Pemohon</span>
+                                                    <span className="font-bold text-slate-900 text-right">
+                                                        {confirmAcceptCota.namaLengkap || '-'}
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between gap-2">
+                                                    <span className="text-slate-500">Skor Kelayakan</span>
+                                                    <span className="font-bold text-emerald-700">
+                                                        {pctConfirm}%
+                                                    </span>
+                                                </div>
+                                                <div className="flex justify-between gap-2">
+                                                    <span className="text-slate-500">No. WhatsApp Pemohon</span>
+                                                    <span className="font-mono font-semibold text-slate-900">
+                                                        {maskWaCrypto(confirmAcceptCota.whatsapp)}
+                                                    </span>
+                                                </div>
+                                            </div>
+
+                                            <p className="text-xs text-slate-600 leading-relaxed">
+                                                Status pengajuan akan diubah menjadi <strong>DITERIMA</strong> dan
+                                                chat WhatsApp pemohon akan dibuka dengan pesan pemberitahuan tahap
+                                                verifikasi lanjutan.
+                                            </p>
+
+                                            <div className="flex justify-end gap-2 pt-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setConfirmAcceptCota(null)}
+                                                    className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                                                >
+                                                    Batal
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const appToAccept = confirmAcceptCota;
+                                                        setConfirmAcceptCota(null);
+                                                        handleAcceptCotaAndContactWa(appToAccept);
+                                                    }}
+                                                    className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                                                >
+                                                    Ya, Terima &amp; Hubungi WA
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
                                 );
                             })()}
@@ -4715,7 +4052,7 @@ Balas HANYA JSON murni tanpa markdown:
                                             Daftar Pengajuan Adopsi Masuk
                                         </h2>
                                         <p className="text-xs text-slate-500">
-                                            Klik <strong>Analisis AI</strong> untuk melihat alasan kelayakan sebelum memutuskan Terima atau Tolak.
+                                            Klik <strong>Detail</strong> untuk melihat hasil analisis kelayakan pemohon.
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">
@@ -4766,6 +4103,16 @@ Balas HANYA JSON murni tanpa markdown:
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                             />
                                             <select
+                                                value={cotaForm.statusNikah}
+                                                onChange={(e) => setCotaForm({ ...cotaForm, statusNikah: e.target.value })}
+                                                className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                            >
+                                                <option value="Belum menikah">Belum menikah</option>
+                                                <option value="Sudah menikah kurang dari 5 tahun">Sudah menikah kurang dari 5 tahun</option>
+                                                <option value="Sudah menikah lebih dari 5 tahun">Sudah menikah lebih dari 5 tahun</option>
+                                                <option value="Janda / Duda (Orang Tua Tunggal)">Janda / Duda (Orang Tua Tunggal)</option>
+                                            </select>
+                                            <select
                                                 value={cotaForm.penghasilan}
                                                 onChange={(e) => setCotaForm({ ...cotaForm, penghasilan: e.target.value })}
                                                 className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
@@ -4810,14 +4157,16 @@ Balas HANYA JSON murni tanpa markdown:
                                                 <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                                     <th className="py-3 pr-4">Pemohon</th>
                                                     <th className="py-3 px-4">Pekerjaan &amp; Penghasilan</th>
-                                                    <th className="py-3 px-4">Keputusan AI</th>
+                                                    <th className="py-3 px-4">Status Kelayakan</th>
                                                     <th className="py-3 pl-4 text-right">Aksi</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
                                                 {cotaApplications.map((app) => {
-                                                    const liveAi = cotaGeminiMap[app.id];
-                                                    const pct = liveAi?.score ?? evaluateCotaCompatibility(app);
+                                                    const pct = evaluateCotaCompatibility(app);
+                                                    const eligible = pct >= ADOPTION_ELIGIBLE_THRESHOLD;
+                                                    const accepted = app.status === 'DITERIMA';
+                                                    const rejected = !eligible || app.status === 'DITOLAK';
                                                     return (
                                                         <tr key={app.id} className="hover:bg-slate-50/80 transition-colors">
                                                             <td className="py-3.5 pr-4">
@@ -4843,38 +4192,79 @@ Balas HANYA JSON murni tanpa markdown:
                                                             <td className="py-3.5 px-4">
                                                                 <div className="space-y-1.5 min-w-[140px]">
                                                                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-bold border ${getScoreBadgeClass(pct)}`}>
-                                                                        {pct}% Akurasi AI
+                                                                        {pct}% Skor Kelayakan
                                                                     </span>
                                                                     <div className="w-28 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                                                                         <div className={`h-full rounded-full ${getScoreBarClass(pct)}`} style={{ width: `${pct}%` }} />
                                                                     </div>
-                                                                    <span className="block text-[11px] text-slate-500 line-clamp-1 max-w-[200px]">
-                                                                        {liveAi?.summary || (pct >= 75 ? 'Sangat layak lanjut tahap verifikasi.' : pct >= 50 ? 'Cukup layak, perlu tinjauan.' : 'Belum memenuhi kriteria standar.')}
+                                                                    <span className="block text-[11px] text-slate-500 max-w-[200px]">
+                                                                        {rejected
+                                                                            ? eligible
+                                                                                ? 'Ditolak admin setelah peninjauan.'
+                                                                                : 'Ditolak otomatis (skor di bawah 75%).'
+                                                                            : accepted
+                                                                                ? 'Diterima & lanjut tahap verifikasi.'
+                                                                                : 'Layak lanjut tahap verifikasi.'}
+                                                                    </span>
+                                                                    <span
+                                                                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${rejected
+                                                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                                            : accepted
+                                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                                            }`}
+                                                                    >
+                                                                        {rejected
+                                                                            ? eligible ? 'DITOLAK' : 'DITOLAK OTOMATIS'
+                                                                            : accepted ? 'DITERIMA' : 'MENUNGGU PENINJAUAN'}
                                                                     </span>
                                                                 </div>
                                                             </td>
-                                                            <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-2">
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleTriggerCotaAI(app)}
-                                                                    className="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 text-xs font-semibold transition-colors"
-                                                                >
-                                                                    Analisis AI
-                                                                </button>
-                                                                <select
-                                                                    value={app.status || 'MENUNGGU_VERIFIKASI'}
-                                                                    onChange={(e) => handleCotaDecision(app.id, e.target.value)}
-                                                                    className={`px-2.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer outline-none ${app.status === 'DITERIMA'
-                                                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                        : app.status === 'DITOLAK'
-                                                                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                                                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                                                                        }`}
-                                                                >
-                                                                    <option value="MENUNGGU_VERIFIKASI">MENUNGGU</option>
-                                                                    <option value="DITERIMA">DITERIMA</option>
-                                                                    <option value="DITOLAK">DITOLAK</option>
-                                                                </select>
+                                                            <td className="py-3.5 pl-3 text-right whitespace-nowrap">
+                                                                <div className="inline-flex items-center justify-end gap-1.5">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleTriggerCotaAI(app)}
+                                                                        title="Detail analisis kelayakan"
+                                                                        aria-label="Detail analisis kelayakan"
+                                                                        className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white border border-emerald-200 transition-colors"
+                                                                    >
+                                                                        <DocumentMagnifyingGlassIcon className="w-4 h-4" />
+                                                                    </button>
+                                                                    {eligible && !rejected && !accepted && (
+                                                                        <>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => setConfirmAcceptCota(app)}
+                                                                                title="Terima & hubungi via WhatsApp"
+                                                                                aria-label="Terima & hubungi via WhatsApp"
+                                                                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 border border-emerald-700 transition-colors"
+                                                                            >
+                                                                                <CheckCircleIcon className="w-4 h-4" />
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => handleRejectCota(app)}
+                                                                                title="Tolak & kabari via WhatsApp"
+                                                                                aria-label="Tolak & kabari via WhatsApp"
+                                                                                className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-600 hover:text-white border border-rose-200 transition-colors"
+                                                                            >
+                                                                                <XMarkIcon className="w-4 h-4" />
+                                                                            </button>
+                                                                        </>
+                                                                    )}
+                                                                    {eligible && accepted && (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => handleAcceptCotaAndContactWa(app)}
+                                                                            title="Hubungi via WhatsApp"
+                                                                            aria-label="Hubungi via WhatsApp"
+                                                                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-700 text-white hover:bg-emerald-800 border border-emerald-700 transition-colors"
+                                                                        >
+                                                                            <CheckCircleIcon className="w-4 h-4" />
+                                                                        </button>
+                                                                    )}
+                                                                </div>
                                                             </td>
                                                         </tr>
                                                     );
