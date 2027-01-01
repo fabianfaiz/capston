@@ -10,7 +10,7 @@ import {
     Legend,
     Filler
 } from 'chart.js';
-import { Bar } from 'react-chartjs-2';
+import { Line } from 'react-chartjs-2';
 import {
     UserGroupIcon,
     BanknotesIcon,
@@ -118,20 +118,33 @@ export default function Stats() {
             {
                 label: 'Donasi & Kas Masuk',
                 data: chartData.income || [],
-                backgroundColor: '#0D6B41',
-                hoverBackgroundColor: '#0A5634',
-                borderRadius: 6,
-                borderSkipped: false,
-                maxBarThickness: 22
+                borderColor: '#0D6B41',
+                backgroundColor: 'rgba(13, 107, 65, 0.10)',
+                borderWidth: 2,
+                tension: 0.4,
+                fill: true,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#0D6B41',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 2,
+                spanGaps: false
             },
             {
                 label: 'Realisasi Belanja Panti',
                 data: chartData.expense || [],
-                backgroundColor: '#94a3b8',
-                hoverBackgroundColor: '#64748b',
-                borderRadius: 6,
-                borderSkipped: false,
-                maxBarThickness: 22
+                borderColor: '#64748b',
+                backgroundColor: 'rgba(100, 116, 139, 0.06)',
+                borderWidth: 2,
+                borderDash: [4, 4],
+                tension: 0.4,
+                fill: false,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                pointBackgroundColor: '#64748b',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 2,
+                spanGaps: false
             }
         ]
     };
@@ -263,7 +276,7 @@ export default function Stats() {
                                         </p>
                                     </div>
                                 ) : (
-                                    <Bar data={data} options={options} />
+                                    <Line data={data} options={options} />
                                 )}
                             </div>
                         </div>
