@@ -1,7 +1,7 @@
 import { storage } from '../lib/tidbStorage';
 import { getSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import DynamicIslandToast from './DynamicIslandToast';
 import AuthPage from './AuthPage';
@@ -84,7 +84,6 @@ import {
     MagnifyingGlassIcon,
     ShieldCheckIcon,
     KeyIcon,
-    HomeIcon,
     Bars3Icon,
     XMarkIcon,
     CheckCircleIcon,
@@ -2490,18 +2489,8 @@ export default function AdminDashboard() {
                         ))}
                     </div>
 
-                    {/* Sidebar Footer: Quick Web Link & User Nav */}
+                    {/* Sidebar Footer: User Nav */}
                     <div className="p-3 border-t border-emerald-800/60 bg-emerald-950/50 space-y-1.5 shrink-0">
-                        <Link
-                            to="/"
-                            title={sidebarCollapsed ? 'Lihat Website Publik' : undefined}
-                            className={`w-full flex items-center ${sidebarCollapsed ? 'justify-center px-2' : 'gap-2.5 px-3'
-                                } py-2 rounded-xl text-xs font-semibold text-emerald-200 hover:bg-emerald-900/50 hover:text-white transition-colors`}
-                        >
-                            <HomeIcon className="w-4 h-4 shrink-0" />
-                            {!sidebarCollapsed && <span>Website Publik</span>}
-                        </Link>
-
                         {/* Desktop Sidebar Rail/Toggle Button */}
                         <button
                             type="button"
@@ -2699,14 +2688,6 @@ export default function AdminDashboard() {
                                                 {adminUser.email}
                                             </p>
                                         </div>
-                                        <Link
-                                            to="/"
-                                            onClick={() => setShowUserDropdown(false)}
-                                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                                        >
-                                            <HomeIcon className="w-4 h-4 text-slate-500" />
-                                            <span>Lihat Halaman Publik</span>
-                                        </Link>
                                         <button
                                             type="button"
                                             onClick={() => {

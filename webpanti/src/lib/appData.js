@@ -31,22 +31,7 @@ export const DEFAULT_PAYMENT_SETTINGS = {
         merchantName: 'LKSA AS SHOLIHIN — Candimulyo Jombang',
         image: 'img/qris_assholihin.jpg'
     },
-    banks: [
-        {
-            id: 'bsi',
-            name: 'Bank Syariah Indonesia (BSI)',
-            accountNumber: '',
-            accountName: 'LKSA As-Sholihin',
-            enabled: false
-        },
-        {
-            id: 'bri',
-            name: 'Bank BRI',
-            accountNumber: '',
-            accountName: 'LKSA As-Sholihin',
-            enabled: false
-        }
-    ]
+    banks: []
 };
 
 export const MONTH_LABELS = [
@@ -781,13 +766,23 @@ export function readPaymentSettings() {
     return {
         qris: { ...def.qris, ...(stored.qris || {}) },
         banks: Array.isArray(stored.banks)
-            ? stored.banks.map((b) => ({
-                  id: b.id || `bank-${Date.now()}`,
-                  name: b.name || '',
-                  accountNumber: b.accountNumber || '',
-                  accountName: b.accountName || '',
-                  enabled: b.enabled !== false
-              }))
+            ? stored.banks
+                  // Bersihkan placeholder lama (BSI/BRI tanpa nomor rekening) agar tidak muncul lagi.
+                  .filter(
+                      (b) =>
+                          b &&
+                          !(
+                              !String(b.accountNumber || '').trim() &&
+                              (b.id === 'bsi' || b.id === 'bri')
+                          )
+                  )
+                  .map((b) => ({
+                      id: b.id || `bank-${Date.now()}`,
+                      name: b.name || '',
+                      accountNumber: b.accountNumber || '',
+                      accountName: b.accountName || '',
+                      enabled: b.enabled !== false
+                  }))
             : def.banks
     };
 }
