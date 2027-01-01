@@ -3,7 +3,6 @@ import react from '@vitejs/plugin-react'
 import crypto from 'crypto'
 import mysql from 'mysql2/promise'
 
-const DEFAULT_MIDTRANS_SERVER_KEY = ['Mid', 'server', 'kpk1coOv1VAbEYHxbi6ckMF1'].join('-');
 const SNAP_URL = 'https://app.sandbox.midtrans.com/snap/v1/transactions';
 const API_URL = 'https://api.sandbox.midtrans.com/v2';
 
@@ -517,7 +516,7 @@ function tidbKvDevPlugin(env) {
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, process.cwd(), '');
     const isLaravelEmbed = mode === 'laravel';
-    const serverKey = env.MIDTRANS_SERVER_KEY || DEFAULT_MIDTRANS_SERVER_KEY;
+    const serverKey = env.MIDTRANS_SERVER_KEY || process.env.MIDTRANS_SERVER_KEY || '';
 
     return {
         plugins: [

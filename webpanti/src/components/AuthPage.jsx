@@ -82,10 +82,19 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
         }
     }, [queryMode]);
 
+    const clearModeQuery = () => {
+        if (!queryMode) return;
+        const params = new URLSearchParams(location.search);
+        params.delete('mode');
+        const qs = params.toString();
+        navigate(`${location.pathname}${qs ? `?${qs}` : ''}`, { replace: true });
+    };
+
     const switchMode = (mode) => {
         setAuthError('');
         setAuthSuccess('');
         setAuthMode(mode);
+        clearModeQuery();
     };
 
     const handleAuthSuccess = (result) => {
@@ -135,6 +144,7 @@ export default function AuthPage({ context = 'public', initialMode = 'login', on
         setShowRegisterPassword(false);
         setShowRegisterConfirm(false);
         setAuthMode('login');
+        clearModeQuery();
         setAuthSuccess(
             'Pendaftaran berhasil! Silakan masuk (login) menggunakan email dan kata sandi yang baru Anda daftarkan.'
         );

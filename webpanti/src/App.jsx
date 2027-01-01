@@ -10,6 +10,7 @@ import PendingPage from './components/PendingPage';
 import AdminDashboard from './components/AdminDashboard';
 import LegalPolicyPage from './components/LegalPolicyPage';
 import AdoptionApplicationPage from './components/AdoptionApplicationPage';
+import AdoptionGuidePage from './components/AdoptionGuidePage';
 import AuthPage from './components/AuthPage';
 
 // Seluruh data aplikasi kini tersimpan dan tersinkron langsung ke TiDB
@@ -25,6 +26,7 @@ function App() {
                 <Route path="/galeri" element={<GaleriPage />} />
                 <Route path="/riwayat" element={<RiwayatPage />} />
                 <Route path="/kebijakan" element={<LegalPolicyPage />} />
+                <Route path="/panduan-adopsi" element={<AdoptionGuidePage />} />
                 <Route path="/pengajuan-adopsi" element={<AdoptionApplicationPage />} />
                 <Route path="/portal-donatur" element={<DonorPortal />} />
                 <Route path="/login" element={<AuthPage />} />

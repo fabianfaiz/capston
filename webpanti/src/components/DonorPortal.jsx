@@ -621,11 +621,28 @@ export default function DonorPortal() {
         return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     };
 
-    // Rekening tersimpan sudah dihapus sesuai permintaan; menyisakan 3 menu inti
+    // Menu inti portal donatur (termasuk riwayat donasi & e-kwitansi)
     const navTabs = [
         { id: 'profile', label: 'Data Profil & Foto', icon: UserCircleIcon },
-        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon }
+        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon },
+        { id: 'history', label: 'Riwayat Donasi & E-Kwitansi', icon: ClockIcon }
     ];
+
+    const filteredHistory = authUser
+        ? historyList.filter((item) => {
+              if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
+                  return true;
+              }
+              if (item.userId) return false;
+              const uEmail = String(authUser.email || '').trim().toLowerCase();
+              const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
+              const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
+              const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
+              if (uEmail && iEmail && uEmail === iEmail) return true;
+              if (uWa && iWa && uWa === iWa) return true;
+              return false;
+          })
+        : [];
 
     if (!authUser) {
         // Halaman login publik memakai komponen yang sama dengan halaman login Admin
@@ -1302,7 +1319,14 @@ export default function DonorPortal() {
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                                                        {historyList.map((item) => {
+                                                        {filteredHistory.length === 0 && (
+                                                            <tr>
+                                                                <td colSpan={7} className="py-8 text-center text-xs text-slate-500">
+                                                                    Belum ada riwayat donasi pada akun ini.
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                        {filteredHistory.map((item) => {
                                                             const st = (item.status || '').toLowerCase();
                                                             const isPaid = st.includes('berhasil') || st.includes('settlement');
                                                             const isManual = isManualDonation(item);
