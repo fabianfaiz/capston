@@ -407,7 +407,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                 log: true,
                                 actor: 'Sistem Midtrans',
                                 action: 'verifikasi',
-                                summary: `Pembayaran ${id} berhasil via Midtrans`
+                                summary: `Pembayaran ${id} berhasil via Online Payment`
                             }
                         );
                         window.location.href = `/success?order_id=${id}`;
@@ -526,7 +526,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
         {
             id: 'gateway',
             title: 'Online Payment',
-            desc: 'VA / E-Wallet / QRIS via Midtrans',
+            desc: 'VA / E-Wallet / QRIS',
             icon: QrCodeIcon,
             disabled: false
         }

@@ -47,7 +47,8 @@ import {
     isFinalDonationStatus,
     upsertDonation,
     updateDonation,
-    removeDonation
+    removeDonation,
+    formatDonationMethod
 } from '../lib/donations';
 import CountUp from './CountUp';
 import {
@@ -168,6 +169,8 @@ export default function AdminDashboard() {
     const [waDraft, setWaDraft] = useState('');
     const [waOtpSent, setWaOtpSent] = useState('');
     const [waOtpInput, setWaOtpInput] = useState('');
+    const [isSendingWaOtp, setIsSendingWaOtp] = useState(false);
+    const [isVerifyingWaOtp, setIsVerifyingWaOtp] = useState(false);
     const [showCotaForm, setShowCotaForm] = useState(false);
     const [editingCotaId, setEditingCotaId] = useState(null);
     const [cotaForm, setCotaForm] = useState({
@@ -475,35 +478,74 @@ export default function AdminDashboard() {
         return 'bg-rose-500';
     };
 
-    const handleSendWaVerification = () => {
+    const handleSendWaVerification = async () => {
         const clean = formatWaNumber(waDraft);
         if (clean.length < 9) {
             showToast('Masukkan nomor WhatsApp yang valid.');
             return;
         }
-        const code = String(Math.floor(100000 + Math.random() * 900000));
-        setWaOtpSent(code);
-        setWaOtpInput('');
-        showToast(`Kode verifikasi WA: ${code}`);
+        if (isSendingWaOtp) return;
+        setIsSendingWaOtp(true);
+        try {
+            const resp = await fetch('/api/whatsapp-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'send', phone: clean })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok) {
+                showToast(data.error || 'Gagal mengirim kode OTP melalui WhatsApp.');
+                return;
+            }
+            setWaOtpSent(clean);
+            setWaOtpInput('');
+            showToast(`Kode OTP telah dikirim ke WhatsApp ${clean}.`);
+        } catch {
+            showToast('Gagal menghubungi layanan OTP WhatsApp.');
+        } finally {
+            setIsSendingWaOtp(false);
+        }
     };
 
-    const handleVerifyAndSaveWa = (e) => {
+    const handleVerifyAndSaveWa = async (e) => {
         e.preventDefault();
-        if (waOtpInput.trim() !== waOtpSent) {
-            showToast('Kode verifikasi tidak sesuai.');
+        if (!waOtpSent) {
+            showToast('Kirim kode OTP terlebih dahulu.');
             return;
         }
-        const clean = formatWaNumber(waDraft);
-        setAdminWaNumber(clean);
-        try {
-            storage.setItem('assholihin_admin_wa', clean);
-        } catch {
-            // ignore
+        if (!/^\d{6}$/.test(waOtpInput.trim())) {
+            showToast('Masukkan 6 digit kode verifikasi.');
+            return;
         }
-        setShowWaModal(false);
-        setWaOtpSent('');
-        setWaOtpInput('');
-        showToast('Nomor WhatsApp Admin berhasil diverifikasi & disimpan.');
+        if (isVerifyingWaOtp) return;
+        setIsVerifyingWaOtp(true);
+        try {
+            const resp = await fetch('/api/whatsapp-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'verify', phone: waOtpSent, code: waOtpInput.trim() })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.ok) {
+                showToast(data.error || 'Kode verifikasi tidak sesuai.');
+                return;
+            }
+            const clean = waOtpSent;
+            setAdminWaNumber(clean);
+            try {
+                storage.setItem('assholihin_admin_wa', clean);
+            } catch {
+                // ignore
+            }
+            setShowWaModal(false);
+            setWaOtpSent('');
+            setWaOtpInput('');
+            showToast('Nomor WhatsApp Admin berhasil diverifikasi & disimpan.');
+        } catch {
+            showToast('Gagal menghubungi layanan verifikasi WhatsApp.');
+        } finally {
+            setIsVerifyingWaOtp(false);
+        }
     };
 
     const handleSaveCota = async (e) => {
@@ -702,7 +744,7 @@ export default function AdminDashboard() {
             NAMA_DONATUR: d.donorName || d.name || 'Hamba Allah',
             PROGRAM: d.program || 'Santunan & Pendidikan',
             NOMINAL: Number(d.amount || 0),
-            METODE: d.method || 'QRIS',
+            METODE: formatDonationMethod(d.method),
             STATUS: d.status || 'Berhasil',
             TANGGAL: d.date || d.time_ago || ''
         }));
@@ -892,9 +934,11 @@ export default function AdminDashboard() {
                 program: meta.program || 'Santunan & Pendidikan Anak Yatim',
                 programId: meta.programId || '',
                 amount: Number(meta.amount || 0),
-                method: (meta.method || meta.payment_channel || (meta.mode === 'manual' ? 'QRIS Manual' : 'Online Payment')).replace(
-                    /_/g,
-                    ' '
+                method: formatDonationMethod(
+                    (meta.method || meta.payment_channel || (meta.mode === 'manual' ? 'QRIS Manual' : 'Online Payment')).replace(
+                        /_/g,
+                        ' '
+                    )
                 ),
                 mode: meta.mode || 'gateway',
                 status: mapMetaStatus(meta),
@@ -916,7 +960,7 @@ export default function AdminDashboard() {
                     program: so.program || 'Santunan & Pendidikan Anak Yatim',
                     programId: so.programId || so.program_id || '',
                     amount: Number(so.amount || 0),
-                    method: (so.method || so.payment_channel || 'Online Payment').replace(/_/g, ' '),
+                    method: formatDonationMethod((so.method || so.payment_channel || 'Online Payment').replace(/_/g, ' ')),
                     mode: 'gateway',
                     status:
                         ['paid', 'success', 'settlement', 'capture'].includes(st)
@@ -1077,7 +1121,7 @@ export default function AdminDashboard() {
                             ...item,
                             donorName: item.donorName || readMeta(item.id)?.customer_name || d.customer_name || 'Hamba Allah',
                             amount: Number(item.amount || d.amount || 0),
-                            method: (d.payment_channel || item.method || 'Online Payment').replace(/_/g, ' '),
+                            method: formatDonationMethod((d.payment_channel || item.method || 'Online Payment').replace(/_/g, ' ')),
                             status: newStatus
                         };
                         statusUpdates.set(String(item.id), after);
@@ -1164,7 +1208,7 @@ export default function AdminDashboard() {
                     entity: 'donasi',
                     action: 'verifikasi',
                     entityId: after.id,
-                    summary: `Pembayaran ${after.id} a.n. ${after.donorName || 'Hamba Allah'} terverifikasi LUNAS via ${after.method || 'Midtrans'}`,
+                    summary: `Pembayaran ${after.id} a.n. ${after.donorName || 'Hamba Allah'} terverifikasi LUNAS via ${after.method || 'Online Payment'}`,
                     before,
                     after,
                     actor: 'Sistem Midtrans'
@@ -1382,7 +1426,7 @@ export default function AdminDashboard() {
                     tanggal: d.date || d.created_at?.slice(0, 10) || new Date().toISOString().slice(0, 10),
                     jenis: 'MASUK',
                     kategori: d.program || 'Donasi Publik',
-                    uraian: `Donasi dari ${d.donorName || d.name || 'Hamba Allah'} (${d.method || 'Online'})`,
+                    uraian: `Donasi dari ${d.donorName || d.name || 'Hamba Allah'} (${formatDonationMethod(d.method)})`,
                     nominal,
                     pj: 'Otomatis Sistem'
                 });
@@ -1578,7 +1622,7 @@ export default function AdminDashboard() {
             programId: item.programId || (match ? String(match.id) : ''),
             program: item.program || 'Santunan & Pendidikan Anak Yatim',
             amount: Number(item.amount || 50000),
-            method: item.method || 'QRIS Manual',
+            method: formatDonationMethod(item.method || 'QRIS Manual'),
             status: item.status || 'Berhasil'
         });
         setShowManualDonationForm(true);
@@ -2831,7 +2875,7 @@ export default function AdminDashboard() {
                                                                 </span>
                                                             </p>
                                                             <p className="text-[11px] text-slate-500 truncate">
-                                                                {item.program} • {item.method}
+                                                                {item.program} • {formatDonationMethod(item.method)}
                                                             </p>
                                                         </div>
                                                         <div className="text-right shrink-0">
@@ -3084,7 +3128,7 @@ export default function AdminDashboard() {
                                                         <td className="py-3.5 px-4 font-bold text-primary tabular-nums">
                                                             {formatIDR(item.amount)}
                                                         </td>
-                                                        <td className="py-3.5 px-4 text-slate-600">{item.method}</td>
+                                                        <td className="py-3.5 px-4 text-slate-600">{formatDonationMethod(item.method)}</td>
                                                         <td className="py-3.5 px-4">
                                                             <span
                                                                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${isPaid
@@ -4036,9 +4080,10 @@ export default function AdminDashboard() {
                                                     <button
                                                         type="button"
                                                         onClick={handleSendWaVerification}
-                                                        className="px-3.5 py-2 rounded-xl bg-emerald-50 text-primary hover:bg-primary hover:text-white border border-emerald-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                                                        disabled={isSendingWaOtp}
+                                                        className="px-3.5 py-2 rounded-xl bg-emerald-50 text-primary hover:bg-primary hover:text-white border border-emerald-200 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-50"
                                                     >
-                                                        Kirim Kode
+                                                        {isSendingWaOtp ? 'Mengirim...' : 'Kirim Kode'}
                                                     </button>
                                                 </div>
                                             </div>
@@ -4070,10 +4115,10 @@ export default function AdminDashboard() {
                                                 </button>
                                                 <button
                                                     type="submit"
-                                                    disabled={!waOtpSent}
+                                                    disabled={!waOtpSent || isVerifyingWaOtp}
                                                     className="btn-primary text-xs py-2 px-4 disabled:opacity-50"
                                                 >
-                                                    Verifikasi &amp; Simpan
+                                                    {isVerifyingWaOtp ? 'Memverifikasi...' : 'Verifikasi & Simpan'}
                                                 </button>
                                             </div>
                                         </form>

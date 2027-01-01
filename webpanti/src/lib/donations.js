@@ -50,6 +50,26 @@ export function makeOrderId(prefix = 'DONASI') {
     return `${prefix}-${Date.now()}`;
 }
 
+/**
+ * Normalisasi label metode donasi agar konsisten di halaman publik dan admin.
+ * Metode gateway (VA, e-wallet, QRIS, bank transfer Midtrans) ditampilkan
+ * dengan istilah standar "Online Payment", sedangkan input manual dipertahankan.
+ */
+export function formatDonationMethod(method) {
+    const raw = String(method || '').trim();
+    if (!raw) return 'Online Payment';
+    const lower = raw.toLowerCase();
+    if (
+        lower.includes('tunai') ||
+        lower.includes('kas sekretariat') ||
+        lower.includes('qris manual') ||
+        lower.includes('qris statis')
+    ) {
+        return raw.replace(/_/g, ' ');
+    }
+    return 'Online Payment';
+}
+
 function broadcast() {
     if (typeof window === 'undefined') return;
     window.dispatchEvent(new Event('assholihin-history-change'));

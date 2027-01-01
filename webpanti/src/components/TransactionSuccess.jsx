@@ -17,7 +17,8 @@ import {
     upsertDonation,
     findDonation,
     isFinalDonationStatus,
-    isManualDonation
+    isManualDonation,
+    formatDonationMethod
 } from '../lib/donations';
 
 export default function TransactionSuccess() {
@@ -385,7 +386,7 @@ export default function TransactionSuccess() {
                                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Metode</div>
                                 <div>
                                     <p className="text-slate-900 font-mono font-medium text-sm">
-                                        {paymentData.payment_channel ? paymentData.payment_channel.replace(/_/g, ' ') : 'Online Payment'}
+                                        {formatDonationMethod(paymentData.payment_channel ? paymentData.payment_channel.replace(/_/g, ' ') : 'Online Payment')}
                                     </p>
                                 </div>
                             </div>

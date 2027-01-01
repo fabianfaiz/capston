@@ -10,7 +10,8 @@ import PageLayout from './PageLayout';
 import {
     readDonationHistory,
     updateDonation,
-    isManualDonation
+    isManualDonation,
+    formatDonationMethod
 } from '../lib/donations';
 
 const PAYMENT_TIMEOUT_MS = 15 * 60 * 1000;
@@ -181,7 +182,7 @@ export default function RiwayatPage() {
                                                             {formatIDR(item.amount)}
                                                         </td>
                                                         <td className="py-3.5 px-4 text-slate-600">
-                                                            {item.method}
+                                                            {formatDonationMethod(item.method)}
                                                         </td>
                                                         <td className="py-3.5 px-4">
                                                             <div className="flex flex-col items-start gap-1">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheckIcon, LockClosedIcon } from '@heroicons/react/24/outline';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 
 const POLICY_CONTENT = {
     terms: {
@@ -30,27 +30,6 @@ export default function Footer() {
 
     return (
         <footer className="bg-slate-900 text-slate-300 border-t border-slate-800">
-            {/* Supported Payment Channels Bar */}
-            <div className="border-b border-slate-800/80 bg-slate-950/40 py-6">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-2.5 text-xs text-slate-400">
-                        <LockClosedIcon className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>
-                            Saluran Pembayaran Terintegrasi & Terverifikasi (QRIS NMID: <strong className="text-slate-200 font-mono">ID1026507480998</strong>)
-                        </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-300">
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">QRIS Nasional</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">BSI Syariah</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">BCA VA</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">Mandiri VA</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">BRI VA</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">BNI VA</span>
-                        <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700">GoPay / ShopeePay / OVO / DANA</span>
-                    </div>
-                </div>
-            </div>
-
             {/* Main Footer Columns */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">

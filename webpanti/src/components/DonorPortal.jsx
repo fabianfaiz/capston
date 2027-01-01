@@ -14,7 +14,8 @@ import {
     readDeletedDonationIds,
     isManualDonation,
     isFinalDonationStatus,
-    updateDonation
+    updateDonation,
+    formatDonationMethod
 } from '../lib/donations';
 import {
     UserCircleIcon,
@@ -239,9 +240,11 @@ export default function DonorPortal() {
                                 program: meta.program || 'Santunan & Pendidikan Anak Yatim',
                                 programId: meta.programId || '',
                                 amount: Number(meta.amount || 0),
-                                method: (meta.method || meta.payment_channel || (isManual ? 'Transfer Manual' : 'MIDTRANS SNAP')).replace(
-                                    /_/g,
-                                    ' '
+                                method: formatDonationMethod(
+                                    (meta.method || meta.payment_channel || (isManual ? 'QRIS Manual' : 'Online Payment')).replace(
+                                        /_/g,
+                                        ' '
+                                    )
                                 ),
                                 mode: meta.mode || 'gateway',
                                 status: mapMetaStatus(meta),
@@ -287,7 +290,7 @@ export default function DonorPortal() {
                                     program: so.program || 'Santunan & Pendidikan Anak Yatim',
                                     programId: so.programId || so.program_id || '',
                                     amount: Number(so.amount || 0),
-                                    method: (so.payment_channel || so.method || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                                    method: formatDonationMethod((so.payment_channel || so.method || 'Online Payment').replace(/_/g, ' ')),
                                     mode: 'gateway',
                                     created_at: createdAt,
                                     expires_at: expiresAt,
@@ -351,7 +354,7 @@ export default function DonorPortal() {
                                         ...item,
                                         donorName: item.donorName || d.customer_name || 'Hamba Allah',
                                         amount: Number(item.amount || d.amount || 0),
-                                        method: (d.payment_channel || item.method || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                                        method: formatDonationMethod((d.payment_channel || item.method || 'Online Payment').replace(/_/g, ' ')),
                                         created_at: item.created_at || d.created_at,
                                         expires_at: item.expires_at || d.expires_at,
                                         status: isPaidRemote
@@ -1358,7 +1361,7 @@ export default function DonorPortal() {
                                                                         {formatIDR(item.amount)}
                                                                     </td>
                                                                     <td className="py-3.5 px-4 text-slate-600">
-                                                                        {item.method}
+                                                                        {formatDonationMethod(item.method)}
                                                                     </td>
                                                                     <td className="py-3.5 px-4">
                                                                         <div className="flex flex-col items-start gap-1">

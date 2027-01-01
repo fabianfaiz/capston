@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
 import { ExclamationTriangleIcon, ClockIcon } from '@heroicons/react/24/outline';
-import { updateDonation, findDonation, isManualDonation } from '../lib/donations';
+import { updateDonation, findDonation, isManualDonation, formatDonationMethod } from '../lib/donations';
 
 const PAYMENT_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit batas waktu pembayaran
 
@@ -327,7 +327,7 @@ export default function PendingPage() {
                             <div className="flex justify-between text-sm">
                                 <span className="text-slate-500">Metode</span>
                                 <span className="font-medium text-slate-700">
-                                    {orderData.payment_channel || orderData.payment_method || 'MIDTRANS SNAP'}
+                                    {formatDonationMethod(orderData.payment_channel || orderData.payment_method || 'Online Payment')}
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm">
