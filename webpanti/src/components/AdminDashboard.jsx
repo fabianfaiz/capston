@@ -1,4 +1,5 @@
 import { storage, isTiDBStorageHydrated } from '../lib/tidbStorage';
+import { chartShadowPlugin } from '../lib/chartShadowPlugin';
 import { getSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -2915,6 +2916,7 @@ export default function AdminDashboard() {
                                             <Line
                                                 data={chartDataConfig}
                                                 options={chartOptions}
+                                                plugins={[chartShadowPlugin]}
                                             />
                                         ) : (
                                             <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center px-6">

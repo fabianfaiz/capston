@@ -21,6 +21,7 @@ import {
 import useLandingData from '../hooks/useLandingData';
 import RecentDonations from './RecentDonations';
 import CountUp from './CountUp';
+import { chartShadowPlugin } from '../lib/chartShadowPlugin';
 
 ChartJS.register(
     CategoryScale,
@@ -276,7 +277,7 @@ export default function Stats() {
                                         </p>
                                     </div>
                                 ) : (
-                                    <Line data={data} options={options} />
+                                    <Line data={data} options={options} plugins={[chartShadowPlugin]} />
                                 )}
                             </div>
                         </div>
