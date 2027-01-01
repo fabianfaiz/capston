@@ -2245,14 +2245,15 @@ export default function AdminDashboard() {
                 data: keuanganChart.chart.income,
                 borderColor: '#0D6B41',
                 backgroundColor: makeAreaGradient(
-                    'rgba(13, 107, 65, 0.28)',
-                    'rgba(13, 107, 65, 0.02)'
+                    'rgba(13, 107, 65, 0.38)',
+                    'rgba(13, 107, 65, 0.0)'
                 ),
-                borderWidth: 3,
+                borderWidth: 2.5,
                 tension: 0.4,
                 fill: true,
-                pointRadius: 4,
-                pointHoverRadius: 7,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHitRadius: 18,
                 pointBackgroundColor: '#0D6B41',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
@@ -2263,15 +2264,15 @@ export default function AdminDashboard() {
                 data: keuanganChart.chart.expense,
                 borderColor: '#64748b',
                 backgroundColor: makeAreaGradient(
-                    'rgba(100, 116, 139, 0.22)',
-                    'rgba(100, 116, 139, 0.02)'
+                    'rgba(100, 116, 139, 0.28)',
+                    'rgba(100, 116, 139, 0.0)'
                 ),
-                borderWidth: 3,
-                borderDash: [4, 4],
+                borderWidth: 2.5,
                 tension: 0.4,
                 fill: true,
-                pointRadius: 4,
-                pointHoverRadius: 7,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHitRadius: 18,
                 pointBackgroundColor: '#64748b',
                 pointBorderColor: '#ffffff',
                 pointBorderWidth: 2,
