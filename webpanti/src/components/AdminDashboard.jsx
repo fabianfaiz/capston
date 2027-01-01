@@ -22,7 +22,6 @@ import {
     DEFAULT_KAS_TRANSACTIONS,
     DEFAULT_GALLERY_ITEMS,
     DEFAULT_CAMPAIGNS,
-    DEFAULT_PAYMENT_SETTINGS,
     computeKeuangan,
     isPaidStatus,
     readAnak,
@@ -30,9 +29,7 @@ import {
     readProgramsRaw,
     applyProgramProgress,
     readGallery,
-    readDonations,
-    readPaymentSettings,
-    getActiveBankAccounts
+    readDonations
 } from '../lib/appData';
 import {
     logHistory,
@@ -237,16 +234,6 @@ export default function AdminDashboard() {
 
     const [donationList, setDonationList] = useState(() => readDonationHistory());
 
-    // Pengaturan pembayaran manual (QRIS & rekening bank) + riwayat perubahan data
-    const [paymentSettings, setPaymentSettings] = useState(() => readPaymentSettings());
-    const [qrisForm, setQrisForm] = useState(() => {
-        const s = readPaymentSettings();
-        return { ...s.qris };
-    });
-    const [bankRows, setBankRows] = useState(() => {
-        const s = readPaymentSettings();
-        return (s.banks || []).map((b) => ({ ...b }));
-    });
     const [historyList, setHistoryList] = useState(() => readHistory());
     const [historyEntityFilter, setHistoryEntityFilter] = useState('ALL');
     const [historySearch, setHistorySearch] = useState('');
@@ -1268,9 +1255,6 @@ export default function AdminDashboard() {
                 const nextHistory = readHistory();
                 return same(prev, nextHistory) ? prev : nextHistory;
             });
-            // Sinkronkan pengaturan pembayaran
-            const nextPayment = readPaymentSettings();
-            setPaymentSettings((prev) => (same(prev, nextPayment) ? prev : nextPayment));
         };
 
         const handler = () => syncFromStorage();
@@ -2006,71 +1990,6 @@ export default function AdminDashboard() {
         showToast('Program donasi telah dihapus dari web publik. Riwayat & snapshot tersimpan.');
     };
 
-    // =========================================================================
-    // Pengaturan Pembayaran Manual (QRIS & Rekening Bank) + jejak riwayat
-    // =========================================================================
-    const handleSavePaymentSettings = (e) => {
-        e.preventDefault();
-        const before = readPaymentSettings();
-        const next = {
-            qris: {
-                enabled: qrisForm.enabled !== false,
-                nmid: qrisForm.nmid || '',
-                merchantName: qrisForm.merchantName || '',
-                image: qrisForm.image || 'img/qris_assholihin.jpg'
-            },
-            banks: (bankRows || [])
-                .filter((b) => (b.name || '').trim() || (b.accountNumber || '').trim())
-                .map((b) => ({
-                    id: b.id || `bank-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-                    name: (b.name || '').trim(),
-                    accountNumber: (b.accountNumber || '').trim(),
-                    accountName: (b.accountName || '').trim(),
-                    enabled: b.enabled !== false
-                }))
-        };
-        try {
-            storage.setItem('assholihin_payment_settings', JSON.stringify(next));
-        } catch {
-            showToast('Gagal menyimpan pengaturan pembayaran (penyimpanan penuh).');
-            return;
-        }
-        setPaymentSettings(next);
-        setBankRows(next.banks.map((b) => ({ ...b })));
-        logHistory({
-            entity: 'pembayaran',
-            action: 'ubah',
-            entityId: 'payment-settings',
-            summary: `Memperbarui rekening & QRIS resmi (${getActiveBankAccounts(next).length} rekening aktif)`,
-            before,
-            after: next,
-            actor: adminUser?.name || 'Admin'
-        });
-        window.dispatchEvent(new Event('assholihin-data-updated'));
-        showToast('Pengaturan QRIS & rekening bank berhasil disimpan dan langsung dipakai di halaman publik!');
-    };
-
-    const handleAddBankRow = () => {
-        setBankRows((prev) => [
-            ...prev,
-            {
-                id: `bank-${Date.now()}`,
-                name: '',
-                accountNumber: '',
-                accountName: 'LKSA As-Sholihin',
-                enabled: true
-            }
-        ]);
-    };
-
-    const handleUpdateBankRow = (id, field, value) => {
-        setBankRows((prev) => prev.map((b) => (b.id === id ? { ...b, [field]: value } : b)));
-    };
-
-    const handleRemoveBankRow = (id) => {
-        setBankRows((prev) => prev.filter((b) => b.id !== id));
-    };
-
     const handleExportCSV = () => {
         const headers = ['ID Referensi,Tanggal,Jenis,Kategori/Program,Uraian/Donatur,Nominal (IDR),Status'];
         const rows = [
@@ -2173,14 +2092,6 @@ export default function AdminDashboard() {
                     shortcut: '3',
                     icon: ArrowsRightLeftIcon,
                     total: kasList.length,
-                    badge: 0
-                },
-                {
-                    id: 'payments',
-                    label: 'Rekening',
-                    shortcut: '8',
-                    icon: KeyIcon,
-                    total: getActiveBankAccounts(paymentSettings).length + 1,
                     badge: 0
                 }
             ]
@@ -2359,13 +2270,6 @@ export default function AdminDashboard() {
                 } else {
                     storage.setItem('assholihin_adoption_applications', JSON.stringify(nextApps));
                 }
-            } else if (entry.entity === 'pembayaran') {
-                storage.setItem('assholihin_payment_settings', JSON.stringify(snapshot));
-                const restored = readPaymentSettings();
-                setPaymentSettings(restored);
-                setQrisForm({ ...restored.qris });
-                setBankRows(restored.banks.map((b) => ({ ...b })));
-                window.dispatchEvent(new Event('assholihin-data-updated'));
             } else {
                 showToast('Entitas riwayat ini belum mendukung pemulihan otomatis.');
                 return;
@@ -2861,7 +2765,7 @@ export default function AdminDashboard() {
                                         <CountUp target={saldoAkhir} isCurrency />
                                     </div>
                                     <span className="text-[11px] text-emerald-700 font-semibold mt-1 block truncate">
-                                        Rekening Bank &amp; Kas Tunai
+                                        Kas Tunai &amp; Donasi Terverifikasi
                                     </span>
                                 </div>
 
@@ -5326,153 +5230,6 @@ export default function AdminDashboard() {
                                     )}
                                 </div>
                             </div>
-                        </div>
-                    )}
-
-                    {/* ==================================================================== */}
-                    {/* TAB: PENGATURAN PEMBAYARAN (QRIS & REKENING BANK) */}
-                    {/* ==================================================================== */}
-                    {activeMenu === 'payments' && (
-                        <div className="space-y-6">
-                            <form
-                                onSubmit={handleSavePaymentSettings}
-                                className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-card space-y-6"
-                            >
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-5">
-                                    <div>
-                                        <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
-                                            Saluran Pembayaran Publik
-                                        </span>
-                                        <h2 className="text-lg sm:text-xl font-heading font-bold text-slate-900">
-                                            Rekening Bank Resmi
-                                        </h2>
-                                        <p className="text-xs text-slate-500 mt-0.5">
-                                            Pengaturan ini langsung dipakai pada formulir donasi publik. Donasi via QRIS/transfer bank
-                                            otomatis masuk ke Riwayat Donatur dengan status <strong>Menunggu Konfirmasi</strong>.
-                                        </p>
-                                    </div>
-                                    <button type="submit" className="btn-primary text-xs py-2.5 px-4 self-start sm:self-auto">
-                                        Simpan Pengaturan
-                                    </button>
-                                </div>
-
-                                {/* Rekening Bank */}
-                                <div className="pt-2 space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <h3 className="text-sm font-bold text-slate-900">
-                                                Rekening Bank Yayasan
-                                            </h3>
-                                            <p className="text-[11px] text-slate-500">
-                                                Rekening dengan nomor kosong atau nonaktif tidak ditampilkan ke publik.
-                                            </p>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={handleAddBankRow}
-                                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                                        >
-                                            <PlusIcon className="w-4 h-4" />
-                                            <span>Tambah Rekening</span>
-                                        </button>
-                                    </div>
-
-                                    {bankRows.length === 0 ? (
-                                        <div className="p-4 rounded-xl border border-dashed border-slate-300 text-center text-xs text-slate-500">
-                                            Belum ada rekening bank. Klik &ldquo;Tambah Rekening&rdquo; untuk menambahkan rekening
-                                            resmi yayasan.
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-3">
-                                            {bankRows.map((bank) => (
-                                                <div
-                                                    key={bank.id}
-                                                    className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end p-4 rounded-xl border border-slate-200 bg-slate-50/50"
-                                                >
-                                                    <div className="md:col-span-3">
-                                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                                            Nama Bank
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Contoh: Bank Syariah Indonesia (BSI)"
-                                                            value={bank.name}
-                                                            onChange={(e) =>
-                                                                handleUpdateBankRow(bank.id, 'name', e.target.value)
-                                                            }
-                                                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
-                                                        />
-                                                    </div>
-                                                    <div className="md:col-span-3">
-                                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                                            Nomor Rekening
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            inputMode="numeric"
-                                                            placeholder="Nomor rekening"
-                                                            value={bank.accountNumber}
-                                                            onChange={(e) =>
-                                                                handleUpdateBankRow(
-                                                                    bank.id,
-                                                                    'accountNumber',
-                                                                    e.target.value
-                                                                )
-                                                            }
-                                                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
-                                                        />
-                                                    </div>
-                                                    <div className="md:col-span-3">
-                                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                                            Atas Nama
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            placeholder="Nama pemilik rekening"
-                                                            value={bank.accountName}
-                                                            onChange={(e) =>
-                                                                handleUpdateBankRow(bank.id, 'accountName', e.target.value)
-                                                            }
-                                                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
-                                                        />
-                                                    </div>
-                                                    <div className="md:col-span-3 flex items-center justify-between gap-2">
-                                                        <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
-                                                            <input
-                                                                type="checkbox"
-                                                                checked={bank.enabled !== false}
-                                                                onChange={(e) =>
-                                                                    handleUpdateBankRow(
-                                                                        bank.id,
-                                                                        'enabled',
-                                                                        e.target.checked
-                                                                    )
-                                                                }
-                                                                className="rounded border-slate-300 text-primary focus:ring-primary"
-                                                            />
-                                                            Aktif
-                                                        </label>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleRemoveBankRow(bank.id)}
-                                                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline"
-                                                        >
-                                                            <TrashIcon className="w-4 h-4" />
-                                                            Hapus
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                <div className="flex justify-end pt-2">
-                                    <button type="submit" className="btn-primary text-xs py-2.5 px-5">
-                                        Simpan Pengaturan Pembayaran
-                                    </button>
-                                </div>
-                            </form>
                         </div>
                     )}
 
