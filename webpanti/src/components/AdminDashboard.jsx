@@ -1253,7 +1253,7 @@ export default function AdminDashboard() {
     const activeChartYear =
         chartYear && availableChartYears.includes(Number(chartYear))
             ? Number(chartYear)
-            : keuangan.latestYear;
+            : keuangan.defaultYear || keuangan.latestYear;
     const keuanganChart = computeKeuangan({
         kasList,
         donations: donationList,
@@ -2903,10 +2903,21 @@ export default function AdminDashboard() {
                                         </div>
                                     </div>
                                     <div className="h-72">
-                                        <Line
-                                            data={chartDataConfig}
-                                            options={chartOptions}
-                                        />
+                                        {keuanganChart.chart.hasData ? (
+                                            <Line
+                                                data={chartDataConfig}
+                                                options={chartOptions}
+                                            />
+                                        ) : (
+                                            <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center px-6">
+                                                <p className="text-sm font-semibold text-slate-700">
+                                                    Belum ada transaksi kas pada tahun {keuanganChart.year}
+                                                </p>
+                                                <p className="text-xs text-slate-500 mt-1">
+                                                    Catat pemasukan atau pengeluaran agar grafik terisi.
+                                                </p>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 

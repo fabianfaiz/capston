@@ -252,7 +252,18 @@ export default function Stats() {
                             </div>
 
                             <div className="h-[300px] sm:h-[340px] w-full">
-                                <Line data={data} options={options} />
+                                {chartData?.hasData === false ? (
+                                    <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center px-6">
+                                        <p className="text-sm font-semibold text-slate-700">
+                                            Belum ada transaksi kas pada tahun {year}
+                                        </p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Grafik akan terisi otomatis setelah donasi masuk atau pengeluaran dicatat.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <Line data={data} options={options} />
+                                )}
                             </div>
                         </div>
 

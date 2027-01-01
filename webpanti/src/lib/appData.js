@@ -39,6 +39,11 @@ export const MONTH_LABELS = [
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
 ];
 
+const MONTH_LABELS_SHORT = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+];
+
 const MONTH_MAP = {
     jan: 0, feb: 1, mar: 2, apr: 3, mei: 4, may: 4, jun: 5, jul: 6,
     agu: 7, ags: 7, aug: 7, sep: 8, okt: 9, oct: 9, nov: 10, des: 11, dec: 11
@@ -939,13 +944,46 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
     });
 
     const availableYears = Array.from(byYear.keys()).sort((a, b) => b - a);
-    const currentYear = new Date().getFullYear();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
     const latestYear = availableYears[0] || currentYear;
-    const selectedYear = Number(year) || latestYear;
+    // Tahun buku default: tahun dengan aktivitas bulanan terbanyak agar grafik
+    // langsung menampilkan data yang bermakna (tie-break: tahun terbaru).
+    let defaultYear = latestYear;
+    let bestActivity = -1;
+    availableYears.forEach((yr) => {
+        const b = byYear.get(yr);
+        const activeMonths =
+            b.income.filter((v) => v > 0).length + b.expense.filter((v) => v > 0).length;
+        if (activeMonths > bestActivity) {
+            bestActivity = activeMonths;
+            defaultYear = yr;
+        }
+    });
+    const selectedYear = Number(year) || defaultYear;
     const bucket = byYear.get(selectedYear) || {
         income: Array(12).fill(0),
         expense: Array(12).fill(0)
     };
+
+    // Untuk tahun berjalan, jangan tampilkan bulan yang belum berjalan sebagai 0
+    // (angka nol di bulan mendatang menyesatkan). Tetap tampilkan bulan mendatang
+    // bila memang sudah ada transaksi tercatat di sana.
+    let visibleMonthCount = 12;
+    if (selectedYear === currentYear) {
+        let lastFilledMonth = currentMonth;
+        for (let i = 11; i >= 0; i -= 1) {
+            if (bucket.income[i] > 0 || bucket.expense[i] > 0) {
+                lastFilledMonth = Math.max(currentMonth, i);
+                break;
+            }
+        }
+        visibleMonthCount = Math.min(12, lastFilledMonth + 1);
+    }
+
+    const chartIncome = bucket.income.slice(0, visibleMonthCount);
+    const chartExpense = bucket.expense.slice(0, visibleMonthCount);
 
     const pct = (nom) => (totalPengeluaran > 0 ? Math.round((nom / totalPengeluaran) * 100) : 0);
 
@@ -960,12 +998,14 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
         ],
         availableYears,
         latestYear,
+        defaultYear,
         year: selectedYear,
         ledger,
         chart: {
-            labels: MONTH_LABELS,
-            income: bucket.income,
-            expense: bucket.expense
+            labels: MONTH_LABELS_SHORT.slice(0, visibleMonthCount),
+            income: chartIncome,
+            expense: chartExpense,
+            hasData: chartIncome.some((v) => v > 0) || chartExpense.some((v) => v > 0)
         }
     };
 }

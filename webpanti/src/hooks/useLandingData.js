@@ -14,9 +14,9 @@ export default function useLandingData() {
         const donations = readDonations();
 
         const all = computeKeuangan({ kasList, donations });
-        const fallbackYear = all.latestYear || new Date().getFullYear();
+        const fallbackYear = all.defaultYear || all.latestYear || new Date().getFullYear();
         // Jika tahun terpilih tidak tersedia (mis. data baru selesai dimuat),
-        // otomatis pakai tahun terbaru yang punya data agar grafik tidak kosong.
+        // otomatis pakai tahun default yang punya data agar grafik tidak kosong.
         const yearToUse =
             selectedYear && all.availableYears.includes(Number(selectedYear))
                 ? Number(selectedYear)
@@ -40,7 +40,7 @@ export default function useLandingData() {
 
     const [year, setYear] = useState(() => {
         const all = computeKeuangan({ kasList: readKas(), donations: readDonations() });
-        return all.latestYear || new Date().getFullYear();
+        return all.defaultYear || all.latestYear || new Date().getFullYear();
     });
 
     const [data, setData] = useState(() => buildData(year));
