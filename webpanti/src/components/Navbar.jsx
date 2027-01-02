@@ -51,7 +51,7 @@ export default function Navbar({ onDonateClick }) {
     ];
 
     return (
-        <header className="sticky top-0 w-full z-50">
+        <header className="sticky top-0 w-full z-50 animate-nav-fade">
             <nav
                 className={clsx(
                     'w-full border-b',

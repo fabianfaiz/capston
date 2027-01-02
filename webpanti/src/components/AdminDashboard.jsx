@@ -359,7 +359,18 @@ export default function AdminDashboard() {
         const load = async () => {
             const res = await fetchAdoptionList();
             if (!active) return;
-            if (!res.ok || !Array.isArray(res.data)) return;
+            if (!res.ok || !Array.isArray(res.data)) {
+                // API tidak tersedia (mis. dev lokal): pakai data pengajuan di storage.
+                adoptionApiModeRef.current = false;
+                let legacy = [];
+                try {
+                    legacy = JSON.parse(storage.getItem('assholihin_adoption_applications') || '[]');
+                } catch {
+                    legacy = [];
+                }
+                if (active) setCotaApplications(Array.isArray(legacy) ? legacy : []);
+                return;
+            }
 
             adoptionApiModeRef.current = true;
             if (res.data.length > 0) {

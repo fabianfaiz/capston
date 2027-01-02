@@ -36,9 +36,6 @@ function LandingPage() {
         if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
 
         const ctx = gsap.context(() => {
-            // 1) Navbar turun halus saat halaman dibuka
-            gsap.from(document.querySelector('header'), { y: -70, opacity: 0, duration: 0.7, ease: 'power3.out' });
-
             const sections = gsap.utils.toArray('main section');
             sections.forEach((sec, index) => {
                 const heads = sec.querySelectorAll('h1, h2');
@@ -148,15 +145,18 @@ function LandingPage() {
                                     Ajukan Permohonan Adopsi Anak Secara Resmi
                                 </h2>
                                 <p className="text-xs sm:text-sm text-slate-600 max-w-xl leading-relaxed">
-                                    Pelajari syarat hukum, kelengkapan dokumen, dan alur resmi sesuai PP No. 54 Tahun 2007 sebelum mengisi formulir pengajuan adopsi online.
+                                    Lengkapi formulir pengajuan adopsi online sesuai ketentuan PP No. 54 Tahun 2007. Tim kami akan meninjau kelayakan dan menghubungi Anda melalui WhatsApp.
                                 </p>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => navigate('/panduan-adopsi')}
+                                onClick={() => {
+                                    if (isDonorLoggedIn()) navigate('/pengajuan-adopsi');
+                                    else setShowAuthGate(true);
+                                }}
                                 className="btn-primary text-sm py-3 px-6 shrink-0 whitespace-nowrap"
                             >
-                                Lihat Panduan &amp; Ajukan
+                                Ajukan Adopsi Sekarang
                             </button>
                         </div>
                     </div>

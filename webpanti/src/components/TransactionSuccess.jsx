@@ -166,7 +166,7 @@ export default function TransactionSuccess() {
                                         actor: 'Sistem Pembayaran',
                                         action: isSuccess ? 'verifikasi' : 'status',
                                         summary: isSuccess
-                                            ? `Pembayaran ${orderIdParam} terverifikasi LUNAS`
+                                            ? `Pembayaran ${orderIdParam} berhasil`
                                             : `Status pembayaran ${orderIdParam} diperbarui menjadi ${finalNewStatus}`
                                     }
                                 );
@@ -313,7 +313,7 @@ export default function TransactionSuccess() {
                         {/* Watermark/Background Pattern */}
                         <div className="absolute inset-0 opacity-[0.02] pointer-events-none flex items-center justify-center overflow-hidden">
                             <span className="text-[150px] font-black rotate-[-30deg] select-none tracking-widest">
-                                {isConfirmed ? 'PAID' : isPending ? 'PENDING' : 'VOID'}
+                                {isPending ? 'PENDING' : 'VOID'}
                             </span>
                         </div>
 
@@ -330,18 +330,19 @@ export default function TransactionSuccess() {
                             </div>
                         </div>
 
-                        {/* Status Badge - Modern style */}
-                        <div className="flex justify-center mb-5">
-                            <div className={`
-                                inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider
-                                ${isConfirmed ? 'bg-green-50 border-green-200 text-green-700' :
-                                    isPending ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                        {/* Status Badge - hanya untuk transaksi yang belum selesai/gagal */}
+                        {!isConfirmed && (
+                            <div className="flex justify-center mb-5">
+                                <div className={`
+                                    inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider
+                                    ${isPending ? 'bg-amber-50 border-amber-200 text-amber-700' :
                                         'bg-red-50 border-red-200 text-red-700'}
-                             `}>
-                                <div className={`w-2 h-2 rounded-full ${isPending ? 'animate-pulse bg-amber-500' : isConfirmed ? 'bg-green-500' : 'bg-red-500'}`}></div>
-                                {isConfirmed ? 'Lunas / Paid' : isPending ? 'Menunggu Pembayaran' : 'Gagal / Failed'}
+                                 `}>
+                                    <div className={`w-2 h-2 rounded-full ${isPending ? 'animate-pulse bg-amber-500' : 'bg-red-500'}`}></div>
+                                    {isPending ? 'Menunggu Pembayaran' : 'Gagal / Failed'}
+                                </div>
                             </div>
-                        </div>
+                        )}
 
                         {/* Main Details */}
                         <div className="space-y-3 font-mono text-sm mb-5 relative z-10">
@@ -412,8 +413,8 @@ export default function TransactionSuccess() {
                             <div className="text-[10px] text-slate-400 mt-2 uppercase tracking-widest">Terima kasih atas kebaikan Anda</div>
                         </div>
 
-                        {/* Footer + Stamp */}
-                        <div className="pt-3 relative z-10 flex items-end justify-between gap-4">
+                        {/* Footer */}
+                        <div className="pt-3 relative z-10 flex justify-center">
                             <div className="text-center">
                                 <div className="h-12 w-28 mx-auto relative mb-1.5">
                                     <div className="absolute bottom-0 left-0 right-0 border-b border-slate-300"></div>
@@ -421,16 +422,6 @@ export default function TransactionSuccess() {
                                 </div>
                                 <p className="text-[9px] text-slate-400 font-mono uppercase tracking-widest">Authorized By</p>
                             </div>
-                            {isConfirmed && (
-                                <div className="rotate-[-8deg] opacity-90 pointer-events-none shrink-0 mb-1">
-                                    <div className="border-[4px] border-double border-green-800 text-green-800 px-4 py-1.5 rounded-md shadow-sm">
-                                        <div className="text-2xl font-black uppercase tracking-[0.18em] leading-none">LUNAS</div>
-                                        <div className="text-[9px] font-mono text-center font-bold border-t border-green-800 mt-1 pt-0.5">
-                                            {formatDate(paymentData.updated_at || new Date()).split(' pukul')[0]}
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
                         </div>
                         <p className="font-serif italic text-slate-500 text-xs mt-4 text-center relative z-10">
                             "Semoga Allah SWT membalas kebaikan Anda dengan pahala yang berlipat ganda."
