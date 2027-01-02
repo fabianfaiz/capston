@@ -1,9 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
-import { readAnak, readKas, readDonations, computeKeuangan, subscribeData } from '../lib/appData';
+import {
+    readAnak,
+    readKas,
+    readDonations,
+    computeKeuangan,
+    getSelectableYears,
+    subscribeData
+} from '../lib/appData';
 
 /**
  * Hook data publik. Sumber datanya SAMA dengan Dashboard Admin
- * (localStorage yang disinkronkan ke server), lalu dihitung dengan
+ * (TiDB melalui API /api/kv), lalu dihitung dengan
  * fungsi computeKeuangan yang juga dipakai admin, sehingga angka di
  * halaman publik selalu identik dengan data admin.
  */
@@ -14,10 +21,17 @@ export default function useLandingData() {
         const donations = readDonations();
 
         const all = computeKeuangan({ kasList, donations });
-        const yearToUse = selectedYear || all.latestYear || new Date().getFullYear();
+        const fallbackYear = all.defaultYear || all.latestYear || new Date().getFullYear();
+        // Jika tahun terpilih tidak tersedia (mis. data baru selesai dimuat),
+        // otomatis pakai tahun default yang punya data agar grafik tidak kosong.
+        const yearToUse =
+            selectedYear && all.availableYears.includes(Number(selectedYear))
+                ? Number(selectedYear)
+                : fallbackYear;
         const perYear = computeKeuangan({ kasList, donations, year: yearToUse });
 
         return {
+            resolvedYear: yearToUse,
             stats: {
                 anak: anakList.length,
                 total_keuangan: all.saldo,
@@ -25,7 +39,7 @@ export default function useLandingData() {
                 pengeluaran: all.totalPengeluaran,
                 alokasi: all.alokasi,
                 year: yearToUse,
-                available_years: all.availableYears.length ? all.availableYears : [yearToUse]
+                available_years: getSelectableYears(all.availableYears)
             },
             chartData: perYear.chart
         };
@@ -33,14 +47,22 @@ export default function useLandingData() {
 
     const [year, setYear] = useState(() => {
         const all = computeKeuangan({ kasList: readKas(), donations: readDonations() });
-        return all.latestYear || new Date().getFullYear();
+        return all.defaultYear || all.latestYear || new Date().getFullYear();
     });
 
     const [data, setData] = useState(() => buildData(year));
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        const refresh = () => setData(buildData(year));
+        const refresh = () => {
+            const next = buildData(year);
+            setData(next);
+            // Hanya koreksi bila tahun terpilih memang tidak tersedia;
+            // jangan menimpa pilihan user yang valid.
+            if (next.resolvedYear && next.resolvedYear !== year) {
+                setYear(next.resolvedYear);
+            }
+        };
         refresh();
 
         const unsubscribe = subscribeData(refresh);

@@ -5,6 +5,9 @@
 -- 2. Sistem Informasi & Dashboard Admin (Laravel 11 + Payment Gateway DOKU/Midtrans)
 -- ============================================================================
 
+-- Pilih database tujuan (sesuaikan nama database di TiDB jika berbeda)
+USE `capston`;
+
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
@@ -406,7 +409,7 @@ CREATE TABLE `pengajuan_adopsi` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
--- PENYIMPANAN KV APLIKASI (Sinkronisasi localStorage React / Vercel / TiDB)
+-- PENYIMPANAN KV APLIKASI (Sinkronisasi React / Vercel / TiDB)
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `app_kv_store`;
 CREATE TABLE `app_kv_store` (
@@ -414,6 +417,22 @@ CREATE TABLE `app_kv_store` (
   `kv_value` longtext,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`kv_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------------------------
+-- PENGAJUAN ADOPSI (server-side, payload terenkripsi AES-256-GCM)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `adoption_applications` (
+  `id` varchar(64) NOT NULL,
+  `user_id` varchar(120) DEFAULT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'DITOLAK',
+  `auto_score` tinyint UNSIGNED NOT NULL DEFAULT 0,
+  `payload` longtext NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_adoption_user` (`user_id`),
+  KEY `idx_adoption_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `pengaturan_pembayaran`;

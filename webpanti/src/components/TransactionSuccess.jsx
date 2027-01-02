@@ -1,3 +1,4 @@
+import { storage } from '../lib/tidbStorage';
 import { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -16,7 +17,8 @@ import {
     upsertDonation,
     findDonation,
     isFinalDonationStatus,
-    isManualDonation
+    isManualDonation,
+    formatDonationMethod
 } from '../lib/donations';
 
 export default function TransactionSuccess() {
@@ -49,7 +51,7 @@ export default function TransactionSuccess() {
         const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
         let localMeta = null;
         try {
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderIdParam}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderIdParam}`);
             localMeta = localMetaRaw ? JSON.parse(localMetaRaw) : null;
         } catch {
             localMeta = null;
@@ -284,7 +286,7 @@ export default function TransactionSuccess() {
 
     // Receipt Component
     return (
-        <div className="min-h-screen bg-slate-100 py-8 px-4 flex items-center justify-center selection:bg-slate-200 selection:text-slate-900 print:bg-white print:p-0">
+        <div className="min-h-screen bg-slate-100 py-8 sm:py-12 px-4 flex flex-col items-center selection:bg-slate-200 selection:text-slate-900 print:bg-white print:p-0 print:min-h-0 print:block">
             {isConfirmed && (
                 <Confetti
                     width={windowSize.width}
@@ -297,7 +299,7 @@ export default function TransactionSuccess() {
                 />
             )}
 
-            <div className="w-full max-w-md print:w-full print:max-w-none">
+            <div className="w-full max-w-xl my-auto print:w-full print:max-w-none print:my-0">
 
                 {/* RECEIPT CARD */}
                 <div className="bg-white shadow-2xl overflow-hidden relative print:shadow-none print:border print:border-slate-300">
@@ -307,7 +309,7 @@ export default function TransactionSuccess() {
                         <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'linear-gradient(45deg, #000 25%, transparent 25%, transparent 50%, #000 50%, #000 75%, transparent 75%, transparent)', backgroundSize: '8px 8px' }}></div>
                     </div>
 
-                    <div className="p-8 pb-12 relative bg-repeat opacity-100" style={{ backgroundImage: `url('${import.meta.env.BASE_URL}img/pattern.svg')` }}>
+                    <div className="p-5 sm:p-8 pb-10 sm:pb-10 relative bg-repeat opacity-100" style={{ backgroundImage: `url('${import.meta.env.BASE_URL}img/pattern.svg')` }}>
                         {/* Watermark/Background Pattern */}
                         <div className="absolute inset-0 opacity-[0.02] pointer-events-none flex items-center justify-center overflow-hidden">
                             <span className="text-[150px] font-black rotate-[-30deg] select-none tracking-widest">
@@ -316,12 +318,12 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Header */}
-                        <div className="text-center mb-8 border-b-2 border-dashed border-slate-200 pb-8 relative z-10">
-                            <div className="flex justify-center mb-4">
-                                <img src={`${import.meta.env.BASE_URL}img/logo.png`} alt="Logo" className="h-20 w-auto grayscale opacity-90 mix-blend-multiply" />
+                        <div className="text-center mb-5 border-b-2 border-dashed border-slate-200 pb-5 relative z-10">
+                            <div className="flex justify-center mb-3">
+                                <img src={`${import.meta.env.BASE_URL}img/logo.png`} alt="Logo" className="h-14 sm:h-16 w-auto grayscale opacity-90 mix-blend-multiply" />
                             </div>
-                            <h1 className="text-3xl font-black text-slate-900 tracking-widest uppercase font-serif">KUITANSI DONASI</h1>
-                            <div className="flex justify-center items-center gap-2 mt-2">
+                            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-widest uppercase font-serif">KUITANSI DONASI</h1>
+                            <div className="flex justify-center items-center gap-2 mt-1.5">
                                 <div className="h-px w-8 bg-slate-300"></div>
                                 <p className="text-slate-500 text-[10px] font-mono uppercase tracking-[0.3em]">Official Receipt</p>
                                 <div className="h-px w-8 bg-slate-300"></div>
@@ -329,7 +331,7 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Status Badge - Modern style */}
-                        <div className="flex justify-center mb-8">
+                        <div className="flex justify-center mb-5">
                             <div className={`
                                 inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-bold uppercase tracking-wider
                                 ${isConfirmed ? 'bg-green-50 border-green-200 text-green-700' :
@@ -342,7 +344,7 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Main Details */}
-                        <div className="space-y-4 font-mono text-sm mb-8 relative z-10">
+                        <div className="space-y-3 font-mono text-sm mb-5 relative z-10">
                             <div className="flex justify-between items-baseline group">
                                 <span className="text-slate-500 text-xs uppercase tracking-wider group-hover:text-slate-800 transition-colors">No. Ref</span>
                                 <span className="text-slate-900 font-bold tracking-tight">{paymentData.order_id}</span>
@@ -361,7 +363,7 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Separator */}
-                        <div className="border-t-2 border-dashed border-slate-200 my-8 relative">
+                        <div className="border-t-2 border-dashed border-slate-200 my-5 relative">
                             {/* Scissors Icon */}
                             <div className="absolute -top-3 left-0 -translate-x-1/2 bg-white px-1 text-slate-300">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -371,25 +373,27 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Customer & Payment Info */}
-                        <div className="space-y-6 mb-8 relative z-10">
-                            <div className="grid grid-cols-[100px_1fr] gap-4">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Donatur</div>
-                                <div>
-                                    <p className="text-lg text-slate-900 font-serif font-bold leading-none mb-1">{paymentData.customer_name}</p>
-                                    <p className="text-slate-500 text-xs font-mono">{paymentData.customer_email}</p>
+                        <div className="space-y-4 mb-5 relative z-10">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                                <div className="grid grid-cols-[76px_1fr] sm:grid-cols-[84px_1fr] gap-2 sm:gap-3 items-start">
+                                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Donatur</div>
+                                    <div className="min-w-0">
+                                        <p className="text-base sm:text-lg text-slate-900 font-serif font-bold leading-tight mb-1 break-words">{paymentData.customer_name}</p>
+                                        <p className="text-slate-500 text-xs font-mono break-all">{paymentData.customer_email}</p>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-[76px_1fr] sm:grid-cols-[84px_1fr] gap-2 sm:gap-3 items-start">
+                                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Metode</div>
+                                    <div className="min-w-0">
+                                        <p className="text-slate-900 font-mono font-medium text-sm break-words">
+                                            {formatDonationMethod(paymentData.payment_channel ? paymentData.payment_channel.replace(/_/g, ' ') : 'Online Payment')}
+                                        </p>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-[100px_1fr] gap-4">
-                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Metode</div>
-                                <div>
-                                    <p className="text-slate-900 font-mono font-medium text-sm">
-                                        {paymentData.payment_channel ? paymentData.payment_channel.replace(/_/g, ' ') : 'Online Payment'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-[100px_1fr] gap-4">
+                            <div className="grid grid-cols-[76px_1fr] sm:grid-cols-[100px_1fr] gap-2 sm:gap-4 items-start">
                                 <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pt-1">Perihal</div>
                                 <div className="bg-slate-50 border border-slate-100 p-3 rounded-tr-xl rounded-bl-xl text-slate-700 text-sm font-serif italic relative">
                                     <span className="absolute -top-2 -left-1 text-4xl text-slate-200 font-serif leading-none">"</span>
@@ -400,41 +404,37 @@ export default function TransactionSuccess() {
                         </div>
 
                         {/* Total Amount Box */}
-                        <div className="bg-slate-900 text-white p-6 mb-10 text-center relative mt-8 rounded-lg shadow-lg">
+                        <div className="bg-slate-900 text-white p-4 sm:p-5 mb-6 text-center relative mt-6 rounded-lg shadow-lg">
                             <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white border border-slate-900 px-3 py-0.5 text-slate-900 text-[10px] font-bold uppercase tracking-widest rounded-full">TOTAL DONASI</div>
-                            <div className="text-4xl font-bold font-mono tracking-tight">
+                            <div className="text-3xl sm:text-4xl font-bold font-mono tracking-tight">
                                 {formatCurrency(paymentData.amount)}
                             </div>
                             <div className="text-[10px] text-slate-400 mt-2 uppercase tracking-widest">Terima kasih atas kebaikan Anda</div>
                         </div>
 
-                        {/* Stamp Effect - Fixed orientation and visibility */}
-                        {isConfirmed && (
-                            <div className="absolute bottom-24 right-8 rotate-[-15deg] opacity-90 pointer-events-none mix-blend-multiply z-20">
-                                <div className="border-[6px] border-double border-green-800 text-green-800 px-6 py-2 rounded-lg shadow-sm">
-                                    <div className="text-3xl font-black uppercase tracking-[0.2em]">LUNAS</div>
-                                    <div className="text-[10px] font-mono text-center font-bold border-t border-green-800 mt-1 pt-0.5">
-                                        {formatDate(paymentData.updated_at || new Date()).split(' pukul')[0]}
+                        {/* Footer + Stamp */}
+                        <div className="pt-3 relative z-10 flex items-end justify-between gap-4">
+                            <div className="text-center">
+                                <div className="h-12 w-28 mx-auto relative mb-1.5">
+                                    <div className="absolute bottom-0 left-0 right-0 border-b border-slate-300"></div>
+                                    <div className="absolute inset-0 flex items-end justify-center pb-1.5 font-handwriting text-2xl text-slate-400 rotate-[-5deg] opacity-60">Admin</div>
+                                </div>
+                                <p className="text-[9px] text-slate-400 font-mono uppercase tracking-widest">Authorized By</p>
+                            </div>
+                            {isConfirmed && (
+                                <div className="rotate-[-8deg] opacity-90 pointer-events-none shrink-0 mb-1">
+                                    <div className="border-[4px] border-double border-green-800 text-green-800 px-4 py-1.5 rounded-md shadow-sm">
+                                        <div className="text-2xl font-black uppercase tracking-[0.18em] leading-none">LUNAS</div>
+                                        <div className="text-[9px] font-mono text-center font-bold border-t border-green-800 mt-1 pt-0.5">
+                                            {formatDate(paymentData.updated_at || new Date()).split(' pukul')[0]}
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
-                        )}
-
-                        {/* Footer */}
-                        <div className="text-center pt-8 relative z-10">
-                            <div className="flex justify-center items-end gap-16 mb-4">
-                                <div className="text-center">
-                                    <div className="h-16 w-32 mx-auto relative mb-2">
-                                        <div className="absolute bottom-0 left-0 right-0 border-b border-slate-300"></div>
-                                        <div className="absolute inset-0 flex items-end justify-center pb-2 font-handwriting text-2xl text-slate-400 rotate-[-5deg] opacity-60">Admin</div>
-                                    </div>
-                                    <p className="text-[9px] text-slate-400 font-mono uppercase tracking-widest">Authorized By</p>
-                                </div>
-                            </div>
-                            <p className="font-serif italic text-slate-500 text-xs mt-6">
-                                "Semoga Allah SWT membalas kebaikan Anda dengan pahala yang berlipat ganda."
-                            </p>
+                            )}
                         </div>
+                        <p className="font-serif italic text-slate-500 text-xs mt-4 text-center relative z-10">
+                            "Semoga Allah SWT membalas kebaikan Anda dengan pahala yang berlipat ganda."
+                        </p>
 
                         {/* Cut Line (Bottom) */}
                         <div className="absolute bottom-0 left-0 right-0 h-4 bg-[length:20px_20px] bg-repeat-x z-20" style={{
@@ -479,7 +479,7 @@ export default function TransactionSuccess() {
 
                 <div className="mt-8 text-center print:hidden opacity-50 hover:opacity-100 transition-opacity">
                     <p className="text-[10px] text-slate-400 font-mono uppercase tracking-widest">
-                        System Generated Receipt • {new Date().toLocaleDateString()}
+                        System Generated Receipt â€¢ {new Date().toLocaleDateString()}
                     </p>
                 </div>
             </div>

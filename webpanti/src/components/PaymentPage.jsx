@@ -310,7 +310,7 @@ export default function PaymentPage() {
                             <div className="space-y-8">
                                 <section>
                                     <h2 className="text-sm font-bold text-slate-500 uppercase tracking-[0.15em] mb-4 flex items-center gap-2">
-                                        Transfer Bank (Virtual Account)
+                                        Virtual Account
                                     </h2>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         {paymentMethods.filter(m => m.type === 'va').map(method => (

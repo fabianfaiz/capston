@@ -1,3 +1,4 @@
+import { getSessionItem } from '../lib/session';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -9,7 +10,8 @@ import PageLayout from './PageLayout';
 import {
     readDonationHistory,
     updateDonation,
-    isManualDonation
+    isManualDonation,
+    formatDonationMethod
 } from '../lib/donations';
 
 const PAYMENT_TIMEOUT_MS = 15 * 60 * 1000;
@@ -36,7 +38,7 @@ function formatCountdown(ms) {
 export default function RiwayatPage() {
     const [authUser, setAuthUser] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_auth_session');
+            const raw = getSessionItem('assholihin_auth_session');
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -48,7 +50,7 @@ export default function RiwayatPage() {
     useEffect(() => {
         const syncAuth = () => {
             try {
-                const raw = localStorage.getItem('assholihin_auth_session');
+                const raw = getSessionItem('assholihin_auth_session');
                 setAuthUser(raw ? JSON.parse(raw) : null);
             } catch {
                 setAuthUser(null);
@@ -167,23 +169,7 @@ export default function RiwayatPage() {
                                                     st.includes('kedaluwarsa') ||
                                                     isTimedOut;
 
-                                                const filteredHistory = authUser
-        ? historyList.filter((item) => {
-              if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
-                  return true;
-              }
-              if (item.userId) return false;
-              const uEmail = String(authUser.email || '').trim().toLowerCase();
-              const uWa = String(authUser.whatsapp || authUser.phone || authUser.no_wa || '').replace(/\D/g, '');
-              const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
-              const iWa = String(item.no_wa || item.customer_phone || item.whatsapp || '').replace(/\D/g, '');
-              if (uEmail && iEmail && uEmail === iEmail) return true;
-              if (uWa && iWa && uWa === iWa) return true;
-              return false;
-          })
-        : [];
-
-    return (
+                                                return (
                                                     <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
                                                         <td className="py-3.5 pr-4 font-mono font-semibold text-slate-800">
                                                             {item.id}
@@ -196,12 +182,12 @@ export default function RiwayatPage() {
                                                             {formatIDR(item.amount)}
                                                         </td>
                                                         <td className="py-3.5 px-4 text-slate-600">
-                                                            {item.method}
+                                                            {formatDonationMethod(item.method)}
                                                         </td>
                                                         <td className="py-3.5 px-4">
-                                                            <div className="flex flex-col items-start gap-1">
+                                                            <div className="flex flex-col items-start gap-1.5">
                                                                 <span
-                                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                                                    className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                                                         isPaid
                                                                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                                                             : isFailed
@@ -228,7 +214,7 @@ export default function RiwayatPage() {
                                                                 </span>
 
                                                                 {!isPaid && !isFailed && !isManual && remainingMs !== null && remainingMs > 0 && (
-                                                                    <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded">
+                                                                    <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold font-mono tabular-nums text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                                                                         <ClockIcon className="w-3.5 h-3.5" />
                                                                         <span>Sisa waktu: {formatCountdown(remainingMs)}</span>
                                                                     </span>

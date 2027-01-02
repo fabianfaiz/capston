@@ -1,3 +1,5 @@
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem, setSessionItem, removeSessionItem } from '../lib/session';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Navbar from './Navbar';
@@ -12,7 +14,8 @@ import {
     readDeletedDonationIds,
     isManualDonation,
     isFinalDonationStatus,
-    updateDonation
+    updateDonation,
+    formatDonationMethod
 } from '../lib/donations';
 import {
     UserCircleIcon,
@@ -44,7 +47,7 @@ function getOrderTimestampMs(item) {
         if (!Number.isNaN(ts) && ts > 1600000000000) return ts;
     }
     try {
-        const metaRaw = localStorage.getItem(`donasi_meta_${item.id}`);
+        const metaRaw = storage.getItem(`donasi_meta_${item.id}`);
         if (metaRaw) {
             const meta = JSON.parse(metaRaw);
             if (meta?.created_at) {
@@ -72,7 +75,7 @@ export default function DonorPortal() {
     const navigate = useNavigate();
     const [authUser, setAuthUser] = useState(() => {
         try {
-            const raw = localStorage.getItem('assholihin_auth_session');
+            const raw = getSessionItem('assholihin_auth_session');
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
@@ -183,7 +186,7 @@ export default function DonorPortal() {
 
                 const readMeta = (id) => {
                     try {
-                        const raw = localStorage.getItem(`donasi_meta_${id}`);
+                        const raw = storage.getItem(`donasi_meta_${id}`);
                         return raw ? JSON.parse(raw) : null;
                     } catch {
                         return null;
@@ -209,13 +212,13 @@ export default function DonorPortal() {
                     (d) => d && d.id && !deletedAtStart.has(String(d.id))
                 );
 
-                // 0. Scan seluruh donasi_meta_* di localStorage agar tidak ada pengajuan yang terlewat.
+                // 0. Scan seluruh donasi_meta_* di storage agar tidak ada pengajuan yang terlewat.
                 //    Data yang sudah dihapus admin (tombstone) tidak boleh muncul kembali.
-                for (let i = 0; i < localStorage.length; i++) {
-                    const key = localStorage.key(i);
+                for (let i = 0; i < storage.length; i++) {
+                    const key = storage.key(i);
                     if (key && key.startsWith('donasi_meta_')) {
                         try {
-                            const meta = JSON.parse(localStorage.getItem(key));
+                            const meta = JSON.parse(storage.getItem(key));
                             if (!meta || !meta.order_id) continue;
                             const id = String(meta.order_id);
                             if (deletedAtStart.has(id) || saved.some((s) => String(s.id) === id)) continue;
@@ -229,6 +232,7 @@ export default function DonorPortal() {
 
                             saved.unshift({
                                 id,
+                                userId: meta.userId || '',
                                 donorName: meta.customer_name || 'Hamba Allah',
                                 email: meta.customer_email || '',
                                 no_wa: meta.no_wa || '',
@@ -236,9 +240,11 @@ export default function DonorPortal() {
                                 program: meta.program || 'Santunan & Pendidikan Anak Yatim',
                                 programId: meta.programId || '',
                                 amount: Number(meta.amount || 0),
-                                method: (meta.method || meta.payment_channel || (isManual ? 'Transfer Manual' : 'MIDTRANS SNAP')).replace(
-                                    /_/g,
-                                    ' '
+                                method: formatDonationMethod(
+                                    (meta.method || meta.payment_channel || (isManual ? 'QRIS Manual' : 'Online Payment')).replace(
+                                        /_/g,
+                                        ' '
+                                    )
                                 ),
                                 mode: meta.mode || 'gateway',
                                 status: mapMetaStatus(meta),
@@ -284,7 +290,7 @@ export default function DonorPortal() {
                                     program: so.program || 'Santunan & Pendidikan Anak Yatim',
                                     programId: so.programId || so.program_id || '',
                                     amount: Number(so.amount || 0),
-                                    method: (so.payment_channel || so.method || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                                    method: formatDonationMethod((so.payment_channel || so.method || 'Online Payment').replace(/_/g, ' ')),
                                     mode: 'gateway',
                                     created_at: createdAt,
                                     expires_at: expiresAt,
@@ -348,7 +354,7 @@ export default function DonorPortal() {
                                         ...item,
                                         donorName: item.donorName || d.customer_name || 'Hamba Allah',
                                         amount: Number(item.amount || d.amount || 0),
-                                        method: (d.payment_channel || item.method || 'MIDTRANS SNAP').replace(/_/g, ' '),
+                                        method: formatDonationMethod((d.payment_channel || item.method || 'Online Payment').replace(/_/g, ' ')),
                                         created_at: item.created_at || d.created_at,
                                         expires_at: item.expires_at || d.expires_at,
                                         status: isPaidRemote
@@ -389,7 +395,7 @@ export default function DonorPortal() {
                     }
                 });
             } catch {
-                // fallback to localStorage
+                // fallback to storage
             }
         };
 
@@ -404,7 +410,7 @@ export default function DonorPortal() {
         };
     }, [activeTab]);
 
-    // Ambil daftar akun terdaftar di localStorage (dengan default demo account)
+    // Ambil daftar akun terdaftar di storage (dengan default demo account)
     const getRegisteredUsers = () => {
         const defaultUsers = [
             {
@@ -438,14 +444,14 @@ export default function DonorPortal() {
         ];
 
         try {
-            const raw = localStorage.getItem('assholihin_registered_users');
+            const raw = storage.getItem('assholihin_registered_users');
             if (!raw) {
-                localStorage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
+                storage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
                 return defaultUsers;
             }
             const parsed = JSON.parse(raw);
             if (!Array.isArray(parsed) || parsed.length === 0) {
-                localStorage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
+                storage.setItem('assholihin_registered_users', JSON.stringify(defaultUsers));
                 return defaultUsers;
             }
             defaultUsers.forEach((def) => {
@@ -461,9 +467,9 @@ export default function DonorPortal() {
 
     const persistUserUpdate = (updatedUser, msg = 'Data profil dan pengaturan berhasil diperbarui.') => {
         setAuthUser(updatedUser);
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(updatedUser));
+        setSessionItem('assholihin_auth_session', JSON.stringify(updatedUser));
         const users = getRegisteredUsers().map((u) => (u.id === updatedUser.id ? updatedUser : u));
-        localStorage.setItem('assholihin_registered_users', JSON.stringify(users));
+        storage.setItem('assholihin_registered_users', JSON.stringify(users));
         window.dispatchEvent(new Event('assholihin-auth-change'));
         window.dispatchEvent(new Event('assholihin-data-updated'));
         if (msg) {
@@ -538,8 +544,8 @@ export default function DonorPortal() {
         };
 
         const updatedUsers = [...users, newUser];
-        localStorage.setItem('assholihin_registered_users', JSON.stringify(updatedUsers));
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(newUser));
+        storage.setItem('assholihin_registered_users', JSON.stringify(updatedUsers));
+        setSessionItem('assholihin_auth_session', JSON.stringify(newUser));
         setAuthUser(newUser);
         window.dispatchEvent(new Event('assholihin-auth-change'));
         window.dispatchEvent(new Event('assholihin-data-updated'));
@@ -565,13 +571,13 @@ export default function DonorPortal() {
             return;
         }
 
-        localStorage.setItem('assholihin_auth_session', JSON.stringify(found));
+        setSessionItem('assholihin_auth_session', JSON.stringify(found));
         window.dispatchEvent(new Event('assholihin-auth-change'));
         navigate('/', { replace: true });
     };
 
     const handleLogout = () => {
-        localStorage.removeItem('assholihin_auth_session');
+        removeSessionItem('assholihin_auth_session');
         setAuthUser(null);
         window.dispatchEvent(new Event('assholihin-auth-change'));
     };
@@ -620,11 +626,34 @@ export default function DonorPortal() {
         return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
     };
 
-    // Rekening tersimpan sudah dihapus sesuai permintaan; menyisakan 3 menu inti
+    // Menu inti portal donatur (termasuk riwayat donasi & e-kwitansi)
     const navTabs = [
         { id: 'profile', label: 'Data Profil & Foto', icon: UserCircleIcon },
-        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon }
+        { id: 'settings', label: 'Pengaturan Web & Privasi', icon: Cog6ToothIcon },
+        { id: 'history', label: 'Riwayat Donasi & E-Kwitansi', icon: ClockIcon }
     ];
+
+    const filteredHistory = authUser
+        ? historyList.filter((item) => {
+              if (item.userId && authUser.id && String(item.userId) === String(authUser.id)) {
+                  return true;
+              }
+              if (item.userId) return false;
+              const normalizeWa = (v) => {
+                  const d = String(v || '').replace(/\D/g, '');
+                  if (d.startsWith('62')) return d.slice(2);
+                  if (d.startsWith('0')) return d.slice(1);
+                  return d;
+              };
+              const uEmail = String(authUser.email || '').trim().toLowerCase();
+              const uWa = normalizeWa(authUser.whatsapp || authUser.phone || authUser.no_wa);
+              const iEmail = String(item.email || item.customer_email || '').trim().toLowerCase();
+              const iWa = normalizeWa(item.no_wa || item.customer_phone || item.whatsapp);
+              if (uEmail && iEmail && uEmail === iEmail) return true;
+              if (uWa && iWa && uWa === iWa) return true;
+              return false;
+          })
+        : [];
 
     if (!authUser) {
         // Halaman login publik memakai komponen yang sama dengan halaman login Admin
@@ -1282,7 +1311,7 @@ export default function DonorPortal() {
                                                         Riwayat Donasi & Unduh E-Kwitansi Resmi
                                                     </h2>
                                                     <p className="text-xs text-slate-500 mt-0.5">
-                                                        Batas waktu pembayaran Payment Gateway adalah <strong>15 menit</strong>. Transaksi yang melewati batas waktu akan otomatis dibatalkan. Donasi QRIS/transfer bank manual berstatus <strong>Menunggu Konfirmasi</strong> hingga diverifikasi admin.
+                                                        Batas waktu pembayaran Online Payment adalah <strong>15 menit</strong>. Transaksi yang melewati batas waktu akan otomatis dibatalkan. Donasi QRIS manual berstatus <strong>Menunggu Konfirmasi</strong> hingga diverifikasi admin.
                                                     </p>
                                                 </div>
                                             </div>
@@ -1301,7 +1330,14 @@ export default function DonorPortal() {
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                                                        {historyList.map((item) => {
+                                                        {filteredHistory.length === 0 && (
+                                                            <tr>
+                                                                <td colSpan={7} className="py-8 text-center text-xs text-slate-500">
+                                                                    Belum ada riwayat donasi pada akun ini.
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                        {filteredHistory.map((item) => {
                                                             const st = (item.status || '').toLowerCase();
                                                             const isPaid = st.includes('berhasil') || st.includes('settlement');
                                                             const isManual = isManualDonation(item);
@@ -1327,12 +1363,12 @@ export default function DonorPortal() {
                                                                         {formatIDR(item.amount)}
                                                                     </td>
                                                                     <td className="py-3.5 px-4 text-slate-600">
-                                                                        {item.method}
+                                                                        {formatDonationMethod(item.method)}
                                                                     </td>
                                                                     <td className="py-3.5 px-4">
-                                                                        <div className="flex flex-col items-start gap-1">
+                                                                        <div className="flex flex-col items-start gap-1.5">
                                                                             <span
-                                                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                                                                                className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                                                                     isPaid
                                                                                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                                                                                         : isFailed
@@ -1359,7 +1395,7 @@ export default function DonorPortal() {
                                                                             </span>
 
                                                                             {!isPaid && !isFailed && !isManual && remainingMs !== null && remainingMs > 0 && (
-                                                                                <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded">
+                                                                                <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-semibold font-mono tabular-nums text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                                                                                     <ClockIcon className="w-3.5 h-3.5" />
                                                                                     <span>Sisa waktu: {formatCountdown(remainingMs)}</span>
                                                                                 </span>

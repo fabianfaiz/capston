@@ -6,13 +6,13 @@
 
 import { STORAGE_KEYS, isPaidStatus } from './appData';
 import { logHistory } from './history';
+import { storage } from './tidbStorage';
 
 export const DELETED_DONATION_IDS_KEY = 'assholihin_deleted_donations';
 
 export function readDeletedDonationIds() {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
     try {
-        const parsed = JSON.parse(window.localStorage.getItem(DELETED_DONATION_IDS_KEY) || '[]');
+        const parsed = JSON.parse(storage.getItem(DELETED_DONATION_IDS_KEY) || '[]');
         return Array.isArray(parsed) ? parsed.map(String) : [];
     } catch {
         return [];
@@ -20,18 +20,16 @@ export function readDeletedDonationIds() {
 }
 
 function writeDeletedDonationIds(ids) {
-    if (typeof window === 'undefined' || !window.localStorage) return;
     try {
-        window.localStorage.setItem(DELETED_DONATION_IDS_KEY, JSON.stringify(Array.from(new Set(ids.map(String)))));
+        storage.setItem(DELETED_DONATION_IDS_KEY, JSON.stringify(Array.from(new Set(ids.map(String)))));
     } catch {
         // ignore
     }
 }
 
 export function readDonationHistory() {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
     try {
-        const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEYS.donations) || '[]');
+        const parsed = JSON.parse(storage.getItem(STORAGE_KEYS.donations) || '[]');
         return Array.isArray(parsed) ? parsed : [];
     } catch {
         return [];
@@ -52,6 +50,26 @@ export function makeOrderId(prefix = 'DONASI') {
     return `${prefix}-${Date.now()}`;
 }
 
+/**
+ * Normalisasi label metode donasi agar konsisten di halaman publik dan admin.
+ * Metode gateway (VA, e-wallet, QRIS, bank transfer Midtrans) ditampilkan
+ * dengan istilah standar "Online Payment", sedangkan input manual dipertahankan.
+ */
+export function formatDonationMethod(method) {
+    const raw = String(method || '').trim();
+    if (!raw) return 'Online Payment';
+    const lower = raw.toLowerCase();
+    if (
+        lower.includes('tunai') ||
+        lower.includes('kas sekretariat') ||
+        lower.includes('qris manual') ||
+        lower.includes('qris statis')
+    ) {
+        return raw.replace(/_/g, ' ');
+    }
+    return 'Online Payment';
+}
+
 function broadcast() {
     if (typeof window === 'undefined') return;
     window.dispatchEvent(new Event('assholihin-history-change'));
@@ -59,11 +77,10 @@ function broadcast() {
 }
 
 export function writeDonationHistory(list) {
-    if (typeof window === 'undefined' || !window.localStorage) return;
     try {
-        window.localStorage.setItem(STORAGE_KEYS.donations, JSON.stringify(list));
+        storage.setItem(STORAGE_KEYS.donations, JSON.stringify(list));
     } catch {
-        // Abaikan kuota penuh (mis. bukti transfer sangat besar)
+        // abaikan
     }
     broadcast();
 }
@@ -74,7 +91,7 @@ export function findDonation(orderId) {
 
 /**
  * Pindahkan id donasi (mis. saat server gateway mengembalikan order id berbeda)
- * tanpa menulis langsung ke localStorage agar event & tombstone tetap konsisten.
+ * lewat tidbStorage agar event & tombstone tetap konsisten.
  */
 export function renameDonationId(oldId, newId) {
     if (!oldId || !newId || String(oldId) === String(newId)) return false;
@@ -210,7 +227,7 @@ export function isManualDonation(item) {
     }
     if (item.id) {
         try {
-            const metaRaw = window.localStorage.getItem(`donasi_meta_${item.id}`);
+            const metaRaw = storage.getItem(`donasi_meta_${item.id}`);
             const meta = metaRaw ? JSON.parse(metaRaw) : null;
             if (meta?.mode === 'manual') return true;
         } catch {

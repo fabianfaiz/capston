@@ -2,6 +2,7 @@ import {
     Chart as ChartJS,
     CategoryScale,
     LinearScale,
+    BarElement,
     PointElement,
     LineElement,
     Title,
@@ -20,10 +21,12 @@ import {
 import useLandingData from '../hooks/useLandingData';
 import RecentDonations from './RecentDonations';
 import CountUp from './CountUp';
+import { chartShadowPlugin, makeAreaGradient } from '../lib/chartShadowPlugin';
 
 ChartJS.register(
     CategoryScale,
     LinearScale,
+    BarElement,
     PointElement,
     LineElement,
     Title,
@@ -63,15 +66,14 @@ export default function Stats() {
                 cornerRadius: 8,
                 callbacks: {
                     label: function (context) {
+                        if (context.parsed.y === null || context.parsed.y === undefined) return null;
                         let label = context.dataset.label || '';
                         if (label) label += ': ';
-                        if (context.parsed.y !== null) {
-                            label += new Intl.NumberFormat('id-ID', {
-                                style: 'currency',
-                                currency: 'IDR',
-                                minimumFractionDigits: 0
-                            }).format(context.parsed.y);
-                        }
+                        label += new Intl.NumberFormat('id-ID', {
+                            style: 'currency',
+                            currency: 'IDR',
+                            minimumFractionDigits: 0
+                        }).format(context.parsed.y);
                         return label;
                     }
                 }
@@ -86,6 +88,7 @@ export default function Stats() {
                 }
             },
             y: {
+                beginAtZero: true,
                 border: { display: false },
                 grid: { color: '#f1f5f9' },
                 ticks: {
@@ -117,20 +120,39 @@ export default function Stats() {
                 label: 'Donasi & Kas Masuk',
                 data: chartData.income || [],
                 borderColor: '#0D6B41',
-                backgroundColor: 'rgba(13, 107, 65, 0.08)',
-                borderWidth: 2,
+                backgroundColor: makeAreaGradient(
+                    'rgba(13, 107, 65, 0.38)',
+                    'rgba(13, 107, 65, 0.0)'
+                ),
+                borderWidth: 2.5,
+                tension: 0.4,
                 fill: true,
-                tension: 0.35
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHitRadius: 18,
+                pointBackgroundColor: '#0D6B41',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 2,
+                spanGaps: false
             },
             {
                 label: 'Realisasi Belanja Panti',
                 data: chartData.expense || [],
                 borderColor: '#64748b',
-                backgroundColor: 'rgba(100, 116, 139, 0.04)',
-                borderWidth: 2,
-                borderDash: [4, 4],
-                fill: false,
-                tension: 0.35
+                backgroundColor: makeAreaGradient(
+                    'rgba(100, 116, 139, 0.28)',
+                    'rgba(100, 116, 139, 0.0)'
+                ),
+                borderWidth: 2.5,
+                tension: 0.4,
+                fill: true,
+                pointRadius: 0,
+                pointHoverRadius: 5,
+                pointHitRadius: 18,
+                pointBackgroundColor: '#64748b',
+                pointBorderColor: '#ffffff',
+                pointBorderWidth: 2,
+                spanGaps: false
             }
         ]
     };
@@ -150,7 +172,7 @@ export default function Stats() {
             raw: stats.total_keuangan ?? 0,
             isCurrency: true,
             suffix: '',
-            subtitle: 'Rekening BSI & Kas Operasional',
+            subtitle: 'Rekening Bank & Kas Operasional',
             icon: BanknotesIcon,
             color: 'text-emerald-700 bg-emerald-50'
         },
@@ -200,7 +222,7 @@ export default function Stats() {
                             onChange={(e) => setYear(Number(e.target.value))}
                             className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-800 focus:outline-none focus:border-primary"
                         >
-                            {(stats.available_years?.length ? stats.available_years : [2026, 2025, 2024]).map((yr) => (
+                            {stats.available_years.map((yr) => (
                                 <option key={yr} value={yr}>
                                     {yr}
                                 </option>
@@ -252,7 +274,18 @@ export default function Stats() {
                             </div>
 
                             <div className="h-[300px] sm:h-[340px] w-full">
-                                <Line data={data} options={options} />
+                                {chartData?.hasData === false ? (
+                                    <div className="h-full w-full rounded-xl border border-dashed border-slate-200 bg-slate-50/60 flex flex-col items-center justify-center text-center px-6">
+                                        <p className="text-sm font-semibold text-slate-700">
+                                            Belum ada transaksi kas pada tahun {year}
+                                        </p>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Grafik akan terisi otomatis setelah donasi masuk atau pengeluaran dicatat.
+                                        </p>
+                                    </div>
+                                ) : (
+                                    <Line data={data} options={options} plugins={[chartShadowPlugin]} />
+                                )}
                             </div>
                         </div>
 

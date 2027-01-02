@@ -14,6 +14,9 @@ import AuthGateModal, { isDonorLoggedIn } from './AuthGateModal';
 import { ADOPTION_DOCUMENTS } from '../lib/adoptionDocs';
 import { evaluateCotaCompatibility, ADOPTION_ELIGIBLE_THRESHOLD } from '../lib/adoptionAssessment';
 import { logHistory } from '../lib/history';
+import { storage } from '../lib/tidbStorage';
+import { getSessionItem } from '../lib/session';
+import { fetchAdoptionByUser, submitAdoptionApplication } from '../lib/adoptionApi';
 
 const STEPS = [
     { id: 1, title: 'Preferensi Anak' },
@@ -92,15 +95,24 @@ function AdoptionForm() {
     const [stepError, setStepError] = useState('');
     const [uploadingDoc, setUploadingDoc] = useState('');
     const [forceNew, setForceNew] = useState(false);
+    const readSessionUser = () => {
+        try {
+            const raw = getSessionItem('assholihin_auth_session');
+            return raw ? JSON.parse(raw) : null;
+        } catch {
+            return null;
+        }
+    };
     const readOwnApp = () => {
         try {
-            const session = JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
-            const list = JSON.parse(localStorage.getItem('assholihin_adoption_applications') || '[]');
+            const session = readSessionUser();
+            const list = JSON.parse(storage.getItem('assholihin_adoption_applications') || '[]');
             if (!session || !Array.isArray(list)) return null;
             return (
                 list.find(
                     (app) =>
                         (app.applicantUserId && session.id && String(app.applicantUserId) === String(session.id)) ||
+                        (app.userId && session.id && String(app.userId) === String(session.id)) ||
                         (app.applicantEmail && session.email && String(app.applicantEmail).toLowerCase() === String(session.email).toLowerCase())
                 ) || null
             );
@@ -112,13 +124,33 @@ function AdoptionForm() {
 
     // Dengarkan perubahan status dari Admin secara real-time
     useEffect(() => {
-        const syncStatus = () => {
-            setExistingApp(readOwnApp());
+        let active = true;
+        const syncStatus = async () => {
+            const local = readOwnApp();
+            const session = readSessionUser();
+            const uid = session?.id;
+            if (!uid) {
+                if (active) setExistingApp(local);
+                return;
+            }
+            try {
+                const res = await fetchAdoptionByUser(uid);
+                if (!active) return;
+                if (res.ok && Array.isArray(res.data)) {
+                    setExistingApp(res.data[0] || local);
+                    return;
+                }
+            } catch {
+                // fallback ke data lokal
+            }
+            if (active) setExistingApp(local);
         };
+        syncStatus();
         window.addEventListener('storage', syncStatus);
         window.addEventListener('assholihin-data-updated', syncStatus);
         window.addEventListener('assholihin-auth-change', syncStatus);
         return () => {
+            active = false;
             window.removeEventListener('storage', syncStatus);
             window.removeEventListener('assholihin-data-updated', syncStatus);
             window.removeEventListener('assholihin-auth-change', syncStatus);
@@ -203,7 +235,7 @@ function AdoptionForm() {
         });
     };
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
         if (
             !form.namaLengkap.trim() ||
@@ -238,13 +270,7 @@ function AdoptionForm() {
                 : 'Belum Lengkap';
         setStepError('');
 
-        const sessionUser = (() => {
-            try {
-                return JSON.parse(localStorage.getItem('assholihin_auth_session') || 'null');
-            } catch {
-                return null;
-            }
-        })();
+        const sessionUser = readSessionUser();
 
         const skorKelayakan = evaluateCotaCompatibility({ ...form, kesiapanDokumen: autoKesiapanDokumen });
         const lolos = skorKelayakan >= ADOPTION_ELIGIBLE_THRESHOLD;
@@ -271,27 +297,42 @@ function AdoptionForm() {
         };
 
         try {
-            const existing = JSON.parse(
-                localStorage.getItem('assholihin_adoption_applications') || '[]'
-            );
-            localStorage.setItem(
-                'assholihin_adoption_applications',
-                JSON.stringify([payload, ...(Array.isArray(existing) ? existing : [])])
-            );
+            let saved = payload;
+            let storedViaApi = false;
+            const userId = sessionUser?.id ? String(sessionUser.id) : '';
+            if (userId) {
+                const res = await submitAdoptionApplication(payload, userId);
+                if (res.ok && res.data) {
+                    saved = res.data;
+                    storedViaApi = true;
+                } else if (!res.unavailable) {
+                    setStepError(res.error || 'Pengajuan gagal dikirim. Silakan periksa kembali data Anda.');
+                    return;
+                }
+            }
+            if (!storedViaApi) {
+                const existing = JSON.parse(
+                    storage.getItem('assholihin_adoption_applications') || '[]'
+                );
+                storage.setItem(
+                    'assholihin_adoption_applications',
+                    JSON.stringify([saved, ...(Array.isArray(existing) ? existing : [])])
+                );
+            }
             logHistory({
                 entity: 'adopsi',
                 action: 'tambah',
-                entityId: payload.id,
-                summary: `Pengajuan adopsi COTA baru a.n. ${payload.namaLengkap || '-'} dari halaman publik`,
-                after: payload,
+                entityId: saved.id,
+                summary: `Pengajuan adopsi COTA baru a.n. ${saved.namaLengkap || '-'} dari halaman publik`,
+                after: saved,
                 actor: 'Pemohon (Publik)'
             });
             window.dispatchEvent(new Event('assholihin-data-updated'));
-            setExistingApp(payload);
+            setExistingApp(saved);
             setForceNew(false);
         } catch {
             setStepError(
-                'Pengajuan gagal disimpan karena ukuran dokumen melebihi kapasitas penyimpanan browser. Kurangi ukuran/hapus beberapa berkas lalu kirim ulang.'
+                'Pengajuan gagal disimpan. Periksa koneksi internet Anda lalu kirim ulang.'
             );
         }
     };

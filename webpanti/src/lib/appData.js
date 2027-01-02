@@ -2,7 +2,10 @@
 // Sumber data tunggal (single source of truth) untuk sisi publik & admin.
 // Semua angka (kas, donasi, saldo, grafik) dihitung dari data yang sama
 // sehingga halaman publik otomatis sinkron dengan Dashboard Admin.
+// Data dibaca dari TiDB melalui tidbStorage.
 // ============================================================================
+
+import { storage } from './tidbStorage';
 
 export const STORAGE_KEYS = {
     anak: 'assholihin_admin_anak_v3',
@@ -28,27 +31,17 @@ export const DEFAULT_PAYMENT_SETTINGS = {
         merchantName: 'LKSA AS SHOLIHIN — Candimulyo Jombang',
         image: 'img/qris_assholihin.jpg'
     },
-    banks: [
-        {
-            id: 'bsi',
-            name: 'Bank Syariah Indonesia (BSI)',
-            accountNumber: '',
-            accountName: 'LKSA As-Sholihin',
-            enabled: false
-        },
-        {
-            id: 'bri',
-            name: 'Bank BRI',
-            accountNumber: '',
-            accountName: 'LKSA As-Sholihin',
-            enabled: false
-        }
-    ]
+    banks: []
 };
 
 export const MONTH_LABELS = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
     'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+const MONTH_LABELS_SHORT = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
 ];
 
 const MONTH_MAP = {
@@ -649,16 +642,11 @@ export const DEFAULT_CAMPAIGNS = [
 export const SAMPLE_DONATIONS = [];
 
 // ---------------------------------------------------------------------------
-// Helper baca data dari localStorage (sumber yang sama dengan Dashboard Admin)
+// Helper baca data dari TiDB (sumber yang sama dengan Dashboard Admin)
 // ---------------------------------------------------------------------------
-function hasStorage() {
-    return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
-}
-
 export function readJson(key, fallback) {
-    if (!hasStorage()) return fallback;
     try {
-        const raw = window.localStorage.getItem(key);
+        const raw = storage.getItem(key);
         if (raw === null || raw === undefined || raw === '') return fallback;
         const parsed = JSON.parse(raw);
         return parsed === null || parsed === undefined ? fallback : parsed;
@@ -783,13 +771,23 @@ export function readPaymentSettings() {
     return {
         qris: { ...def.qris, ...(stored.qris || {}) },
         banks: Array.isArray(stored.banks)
-            ? stored.banks.map((b) => ({
-                  id: b.id || `bank-${Date.now()}`,
-                  name: b.name || '',
-                  accountNumber: b.accountNumber || '',
-                  accountName: b.accountName || '',
-                  enabled: b.enabled !== false
-              }))
+            ? stored.banks
+                  // Bersihkan placeholder lama (BSI/BRI tanpa nomor rekening) agar tidak muncul lagi.
+                  .filter(
+                      (b) =>
+                          b &&
+                          !(
+                              !String(b.accountNumber || '').trim() &&
+                              (b.id === 'bsi' || b.id === 'bri')
+                          )
+                  )
+                  .map((b) => ({
+                      id: b.id || `bank-${Date.now()}`,
+                      name: b.name || '',
+                      accountNumber: b.accountNumber || '',
+                      accountName: b.accountName || '',
+                      enabled: b.enabled !== false
+                  }))
             : def.banks
     };
 }
@@ -829,12 +827,23 @@ export function parseDateParts(value) {
     let m = str.match(/^(\d{4})-(\d{1,2})/);
     if (m) return { year: Number(m[1]), month: Number(m[2]) - 1 };
 
-    // Indonesia: "05 Nov 2026", "5 November 2026", "05/11/2026"
+    // Indonesia: "05 Nov 2026", "5 November 2026", "05/11/2026", "05-11-2026"
     m = str.match(/^(\d{1,2})[\s\-/]+([A-Za-z]+)[\s\-/]+(\d{4})/);
     if (m) {
         const key = m[2].toLowerCase().slice(0, 3);
         if (Object.prototype.hasOwnProperty.call(MONTH_MAP, key)) {
             return { year: Number(m[3]), month: MONTH_MAP[key] };
+        }
+    }
+
+    // Format angka Indonesia (dd/mm/yyyy atau dd-mm-yyyy)
+    m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (m) {
+        const day = Number(m[1]);
+        const month = Number(m[2]) - 1;
+        const year = Number(m[3]);
+        if (day >= 1 && day <= 31 && month >= 0 && month <= 11) {
+            return { year, month };
         }
     }
 
@@ -892,6 +901,23 @@ export function buildLedger(kasList, donations) {
     return ledger;
 }
 
+/**
+ * Daftar tahun yang bisa dipilih di grafik. Tahun yang benar-benar punya
+ * transaksi selalu muncul, ditambah tahun berjalan & tahun sebelumnya agar
+ * pilihan tidak tiba-tiba hilang saat data server belum/gagal termuat.
+ */
+export function getSelectableYears(years) {
+    const now = new Date();
+    const set = new Set();
+    (Array.isArray(years) ? years : []).forEach((y) => {
+        const n = Number(y);
+        if (Number.isFinite(n) && n > 2000) set.add(n);
+    });
+    set.add(now.getFullYear());
+    set.add(now.getFullYear() - 1);
+    return Array.from(set).sort((a, b) => b - a);
+}
+
 export function computeKeuangan({ kasList, donations, year } = {}) {
     const ledger = buildLedger(kasList, donations);
 
@@ -935,13 +961,33 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
     });
 
     const availableYears = Array.from(byYear.keys()).sort((a, b) => b - a);
-    const currentYear = new Date().getFullYear();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
     const latestYear = availableYears[0] || currentYear;
-    const selectedYear = Number(year) || latestYear;
+    // Tahun buku default: tahun dengan aktivitas bulanan terbanyak agar grafik
+    // langsung menampilkan data yang bermakna (tie-break: tahun terbaru).
+    let defaultYear = latestYear;
+    let bestActivity = -1;
+    availableYears.forEach((yr) => {
+        const b = byYear.get(yr);
+        const activeMonths =
+            b.income.filter((v) => v > 0).length + b.expense.filter((v) => v > 0).length;
+        if (activeMonths > bestActivity) {
+            bestActivity = activeMonths;
+            defaultYear = yr;
+        }
+    });
+    const selectedYear = Number(year) || defaultYear;
     const bucket = byYear.get(selectedYear) || {
         income: Array(12).fill(0),
         expense: Array(12).fill(0)
     };
+
+    // Sumbu 12 bulan selalu diisi angka (0 bila tidak ada transaksi) agar
+    // garis gelombang & bayangannya tetap tergambar utuh sepanjang tahun.
+    const chartIncome = bucket.income.slice();
+    const chartExpense = bucket.expense.slice();
 
     const pct = (nom) => (totalPengeluaran > 0 ? Math.round((nom / totalPengeluaran) * 100) : 0);
 
@@ -956,12 +1002,15 @@ export function computeKeuangan({ kasList, donations, year } = {}) {
         ],
         availableYears,
         latestYear,
+        defaultYear,
         year: selectedYear,
         ledger,
         chart: {
-            labels: MONTH_LABELS,
-            income: bucket.income,
-            expense: bucket.expense
+            labels: MONTH_LABELS_SHORT,
+            income: chartIncome,
+            expense: chartExpense,
+            hasData:
+                chartIncome.some((v) => Number(v) > 0) || chartExpense.some((v) => Number(v) > 0)
         }
     };
 }

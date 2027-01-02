@@ -1,4 +1,6 @@
 import { STORAGE_KEYS } from './appData';
+import { storage } from './tidbStorage';
+import { setSessionItem } from './session';
 
 // Akun admin default (sama dengan seed database: admin@panti.com / password)
 export const DEFAULT_ADMIN_ACCOUNTS = [
@@ -45,15 +47,27 @@ export const DEFAULT_DONOR_USERS = [
 ];
 
 /**
+ * Simpan daftar akun donatur ke TiDB lewat tidbStorage (write-through).
+ */
+function saveRegisteredUsers(users) {
+    storage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(users));
+    try {
+        window.dispatchEvent(new Event('assholihin-data-updated'));
+    } catch {
+        // ignore
+    }
+}
+
+/**
  * Ambil daftar akun donatur terdaftar. Akun demo selalu tersedia.
  */
 export function getRegisteredUsers() {
     const defaultUsers = DEFAULT_DONOR_USERS.map((u) => ({ ...u }));
     try {
-        const raw = localStorage.getItem(STORAGE_KEYS.donorUsers);
+        const raw = storage.getItem(STORAGE_KEYS.donorUsers);
         const parsed = raw ? JSON.parse(raw) : null;
         if (!Array.isArray(parsed) || parsed.length === 0) {
-            localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(defaultUsers));
+            storage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify(defaultUsers));
             return defaultUsers;
         }
         defaultUsers.forEach((def) => {
@@ -86,7 +100,7 @@ export function loginAccount(identifier, password) {
     );
     if (admin) {
         try {
-            localStorage.setItem(STORAGE_KEYS.adminSession, JSON.stringify(admin));
+            setSessionItem(STORAGE_KEYS.adminSession, JSON.stringify(admin));
         } catch {
             // ignore
         }
@@ -102,7 +116,7 @@ export function loginAccount(identifier, password) {
     );
     if (found) {
         try {
-            localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(found));
+            setSessionItem(STORAGE_KEYS.donorSession, JSON.stringify(found));
         } catch {
             // ignore
         }
@@ -160,10 +174,8 @@ export function registerDonor({ fullName, email, whatsapp, password, confirmPass
     };
 
     try {
-        localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify([...users, newUser]));
-        localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(newUser));
-        window.dispatchEvent(new Event('assholihin-data-updated'));
-        window.dispatchEvent(new Event('assholihin-auth-change'));
+        // Jangan buat sesi otomatis: pemohon diarahkan ke halaman login dulu.
+        saveRegisteredUsers([...users, newUser]);
     } catch {
         // ignore
     }

@@ -1,9 +1,10 @@
+import { storage } from '../lib/tidbStorage';
 import { useState, useEffect, Fragment } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { Dialog, Transition } from '@headlessui/react';
 import { ExclamationTriangleIcon, ClockIcon } from '@heroicons/react/24/outline';
-import { updateDonation, findDonation, isManualDonation } from '../lib/donations';
+import { updateDonation, findDonation, isManualDonation, formatDonationMethod } from '../lib/donations';
 
 const PAYMENT_TIMEOUT_MS = 15 * 60 * 1000; // 15 menit batas waktu pembayaran
 
@@ -86,7 +87,7 @@ export default function PendingPage() {
         if (!silent) setLoading(true);
         try {
             const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api';
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderId}`);
             const localMeta = localMetaRaw ? JSON.parse(localMetaRaw) : null;
             const localDonation = findDonation(orderId);
 
@@ -138,7 +139,7 @@ export default function PendingPage() {
             }
         } catch (error) {
             console.error('Error fetching status:', error);
-            const localMetaRaw = localStorage.getItem(`donasi_meta_${orderId}`);
+            const localMetaRaw = storage.getItem(`donasi_meta_${orderId}`);
             if (localMetaRaw) {
                 setOrderData({ ...JSON.parse(localMetaRaw), status: 'pending', payment_channel: 'MIDTRANS SNAP' });
             }
@@ -234,7 +235,7 @@ export default function PendingPage() {
                 </div>
                 <h1 className="text-2xl font-bold text-slate-800 mb-2">Menunggu Konfirmasi Admin</h1>
                 <p className="text-slate-500 mb-2 max-w-md text-sm">
-                    Order ID <strong className="font-mono">{orderId}</strong> merupakan donasi manual (QRIS / transfer bank).
+                    Order ID <strong className="font-mono">{orderId}</strong> merupakan donasi manual via QRIS.
                 </p>
                 <p className="text-slate-500 mb-8 max-w-md text-sm">
                     Status saat ini: <strong>{orderData.status_label || orderData.status || 'Menunggu Konfirmasi'}</strong>.
@@ -326,7 +327,7 @@ export default function PendingPage() {
                             <div className="flex justify-between text-sm">
                                 <span className="text-slate-500">Metode</span>
                                 <span className="font-medium text-slate-700">
-                                    {orderData.payment_channel || orderData.payment_method || 'MIDTRANS SNAP'}
+                                    {formatDonationMethod(orderData.payment_channel || orderData.payment_method || 'Online Payment')}
                                 </span>
                             </div>
                             <div className="flex justify-between text-sm">
