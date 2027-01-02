@@ -95,7 +95,6 @@ import {
     ChevronLeftIcon,
     ChevronRightIcon,
     ChevronDownIcon,
-    CommandLineIcon,
     RectangleStackIcon
 } from '@heroicons/react/24/outline';
 
@@ -133,8 +132,8 @@ export default function AdminDashboard() {
     const [notifications, setNotifications] = useState([]);
     const [showNotifDropdown, setShowNotifDropdown] = useState(false);
     const [showUserDropdown, setShowUserDropdown] = useState(false);
-    const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-    const [commandQuery, setCommandQuery] = useState('');
+    const [dataSearchOpen, setDataSearchOpen] = useState(false);
+    const [dataSearchQuery, setDataSearchQuery] = useState('');
     const [readSidebarBadges, setReadSidebarBadges] = useState(() => {
         try {
             const raw = storage.getItem('assholihin_admin_read_badges');
@@ -309,14 +308,11 @@ export default function AdminDashboard() {
         donors: 0
     });
 
-    // Keyboard shortcut (Cmd/Ctrl + K) untuk Command Palette ala Shadcn Admin
+    // Tutup dropdown saat menekan Escape
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-                e.preventDefault();
-                setCommandPaletteOpen((prev) => !prev);
-            } else if (e.key === 'Escape') {
-                setCommandPaletteOpen(false);
+            if (e.key === 'Escape') {
+                setDataSearchOpen(false);
                 setShowNotifDropdown(false);
                 setShowUserDropdown(false);
             }
@@ -490,7 +486,7 @@ export default function AdminDashboard() {
         if (isSendingWaOtp) return;
         setIsSendingWaOtp(true);
         try {
-            const resp = await fetch('/api/whatsapp-otp', {
+            const resp = await fetch('/api/kv?action=whatsapp-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'send', phone: clean })
@@ -523,7 +519,7 @@ export default function AdminDashboard() {
         if (isVerifyingWaOtp) return;
         setIsVerifyingWaOtp(true);
         try {
-            const resp = await fetch('/api/whatsapp-otp', {
+            const resp = await fetch('/api/kv?action=whatsapp-otp', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ action: 'verify', phone: waOtpSent, code: waOtpInput.trim() })
@@ -2344,6 +2340,71 @@ export default function AdminDashboard() {
 
     const eligibleAdoptionCount = anakList.filter((a) => evaluateChildAdoptionAI(a).score >= 75).length;
 
+    // Penelusuran data lintas menu (anak asuh, donasi, kas, program)
+    const dataSearchTerm = dataSearchQuery.trim().toLowerCase();
+    const dataSearchResults = dataSearchTerm
+        ? [
+              ...anakList
+                  .filter((a) =>
+                      [a.nama, a.nik, a.kategori, a.jenjang, a.sekolah, a.statusMukim]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(dataSearchTerm))
+                  )
+                  .slice(0, 6)
+                  .map((a) => ({
+                      key: `anak-${a.id}`,
+                      type: 'Anak Asuh',
+                      label: a.nama || 'Tanpa Nama',
+                      meta: [a.kategori, a.jenjang, a.statusMukim].filter(Boolean).join(' • '),
+                      menu: 'anak'
+                  })),
+              ...donationList
+                  .filter((d) =>
+                      [d.id, d.donorName, d.name, d.program, d.status, d.email, d.no_wa]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(dataSearchTerm))
+                  )
+                  .slice(0, 6)
+                  .map((d) => ({
+                      key: `donasi-${d.id}`,
+                      type: 'Donasi',
+                      label: d.donorName || d.name || d.id || 'Donatur',
+                      meta: [formatIDR(d.amount || d.nominal), d.program, d.status]
+                          .filter(Boolean)
+                          .join(' • '),
+                      menu: 'donations'
+                  })),
+              ...kasList
+                  .filter((k) =>
+                      [k.id, k.uraian, k.kategori, k.jenis, k.tanggal, k.pj]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(dataSearchTerm))
+                  )
+                  .slice(0, 6)
+                  .map((k) => ({
+                      key: `kas-${k.id}`,
+                      type: 'Buku Kas',
+                      label: k.uraian || k.kategori || k.id || 'Transaksi',
+                      meta: [k.jenis, formatIDR(k.nominal), k.tanggal].filter(Boolean).join(' • '),
+                      menu: 'kas'
+                  })),
+              ...programList
+                  .filter((p) =>
+                      [p.title, p.category, p.description]
+                          .filter(Boolean)
+                          .some((v) => String(v).toLowerCase().includes(dataSearchTerm))
+                  )
+                  .slice(0, 6)
+                  .map((p) => ({
+                      key: `program-${p.id}`,
+                      type: 'Program',
+                      label: p.title || 'Program',
+                      meta: [p.category, `Target ${formatIDR(p.target)}`].filter(Boolean).join(' • '),
+                      menu: 'programs'
+                  }))
+          ].slice(0, 24)
+        : [];
+
     return (
         <div className="min-h-screen bg-surface bg-subtle-animated flex flex-col lg:flex-row relative overflow-x-clip">
             {/* Soft ambient background orbs */}
@@ -2510,25 +2571,21 @@ export default function AdminDashboard() {
 
                         {/* Right: Quick Search Button, Notification Bell, User Dropdown */}
                         <div className="flex items-center gap-2.5 sm:gap-3">
-                            {/* Command Palette Trigger Button (Shadcn style Cmd+K) */}
+                            {/* Penelusuran Data Trigger Button */}
                             <button
                                 type="button"
-                                onClick={() => setCommandPaletteOpen(true)}
-                                className="hidden sm:inline-flex items-center gap-3 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500 hover:text-slate-800 transition-colors shadow-2xs"
+                                onClick={() => setDataSearchOpen(true)}
+                                className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500 hover:text-slate-800 transition-colors shadow-2xs"
                             >
-                                <span className="flex items-center gap-1.5">
-                                    <MagnifyingGlassIcon className="w-3.5 h-3.5 text-slate-400" />
-                                    <span>Cari cepat menu...</span>
-                                </span>
-                                <kbd className="font-mono text-[10px] font-semibold bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-500 shadow-2xs">
-                                    ⌘K
-                                </kbd>
+                                <MagnifyingGlassIcon className="w-3.5 h-3.5 text-slate-400" />
+                                <span>Penelusuran Data</span>
                             </button>
 
                             {/* Mobile search icon */}
                             <button
                                 type="button"
-                                onClick={() => setCommandPaletteOpen(true)}
+                                onClick={() => setDataSearchOpen(true)}
+                                title="Penelusuran Data"
                                 className="sm:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
                             >
                                 <MagnifyingGlassIcon className="w-5 h-5" />
@@ -2665,20 +2722,6 @@ export default function AdminDashboard() {
                                                 {adminUser.email}
                                             </p>
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                setShowUserDropdown(false);
-                                                setCommandPaletteOpen(true);
-                                            }}
-                                            className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-                                        >
-                                            <span className="flex items-center gap-2">
-                                                <CommandLineIcon className="w-4 h-4 text-slate-500" />
-                                                <span>Command Palette</span>
-                                            </span>
-                                            <kbd className="text-[10px] text-slate-400">⌘K</kbd>
-                                        </button>
                                         <div className="h-px bg-slate-100 my-1" />
                                         <button
                                             type="button"
@@ -2698,12 +2741,15 @@ export default function AdminDashboard() {
                     </div>
                 </header>
 
-                {/* Command Palette Modal (Cmd/Ctrl + K) ala Shadcn Admin */}
-                {commandPaletteOpen && (
+                {/* Modal Penelusuran Data */}
+                {dataSearchOpen && (
                     <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-slate-900/50 backdrop-blur-xs animate-fade-up">
                         <div
                             className="fixed inset-0"
-                            onClick={() => setCommandPaletteOpen(false)}
+                            onClick={() => {
+                                setDataSearchOpen(false);
+                                setDataSearchQuery('');
+                            }}
                         />
                         <div className="relative w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-elevated overflow-hidden z-10">
                             <div className="p-3 border-b border-slate-100 flex items-center gap-2.5">
@@ -2711,9 +2757,9 @@ export default function AdminDashboard() {
                                 <input
                                     type="text"
                                     autoFocus
-                                    value={commandQuery}
-                                    onChange={(e) => setCommandQuery(e.target.value)}
-                                    placeholder="Ketik nama menu, aksi, atau program..."
+                                    value={dataSearchQuery}
+                                    onChange={(e) => setDataSearchQuery(e.target.value)}
+                                    placeholder="Cari nama anak, donasi, kas, atau program..."
                                     className="w-full text-sm bg-transparent outline-none text-slate-800 placeholder-slate-400"
                                 />
                                 <kbd className="text-[10px] font-mono font-semibold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
@@ -2721,93 +2767,49 @@ export default function AdminDashboard() {
                                 </kbd>
                             </div>
 
-                            <div className="max-h-72 overflow-y-auto p-2 space-y-1">
-                                <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    Navigasi Cepat Menu Admin
-                                </div>
-                                {menuItems
-                                    .filter((m) => m.label.toLowerCase().includes(commandQuery.toLowerCase()))
-                                    .map((item) => {
-                                        const Icon = item.icon;
-                                        return (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                onClick={() => {
-                                                    setActiveMenu(item.id);
-                                                    handleMarkMenuRead(item.id, item.total);
-                                                    setCommandPaletteOpen(false);
-                                                    setCommandQuery('');
-                                                }}
-                                                className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
-                                            >
-                                                <span className="flex items-center gap-2.5">
-                                                    <Icon className="w-4 h-4 text-primary" />
-                                                    <span>{item.label}</span>
+                            <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+                                {!dataSearchTerm ? (
+                                    <div className="px-3 py-8 text-center text-xs text-slate-400">
+                                        Ketik kata kunci untuk menelusuri data anak asuh, donasi, buku kas,
+                                        atau program.
+                                    </div>
+                                ) : dataSearchResults.length === 0 ? (
+                                    <div className="px-3 py-8 text-center text-xs text-slate-400">
+                                        Data untuk &ldquo;{dataSearchQuery}&rdquo; tidak ditemukan.
+                                    </div>
+                                ) : (
+                                    dataSearchResults.map((item) => (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            onClick={() => {
+                                                setActiveMenu(item.menu);
+                                                setDataSearchOpen(false);
+                                                setDataSearchQuery('');
+                                            }}
+                                            className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-xs text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
+                                        >
+                                            <span className="flex items-center gap-2.5 min-w-0">
+                                                <span className="shrink-0 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                                    {item.type}
                                                 </span>
-                                                <span className="text-[10px] text-slate-400">Pilih →</span>
-                                            </button>
-                                        );
-                                    })}
-
-                                <div className="px-2 pt-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                    Aksi Singkat
-                                </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCommandPaletteOpen(false);
-                                        setActiveMenu('programs');
-                                        setShowProgramForm(true);
-                                    }}
-                                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
-                                >
-                                    <span className="flex items-center gap-2.5">
-                                        <RectangleStackIcon className="w-4 h-4 text-emerald-600" />
-                                        <span>Buat Program Donasi Publik Baru</span>
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCommandPaletteOpen(false);
-                                        setActiveMenu('kas');
-                                        setShowKasForm(true);
-                                    }}
-                                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
-                                >
-                                    <span className="flex items-center gap-2.5">
-                                        <PlusIcon className="w-4 h-4 text-emerald-600" />
-                                        <span>+ Catat Kas Baru</span>
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCommandPaletteOpen(false);
-                                        setActiveMenu('anak');
-                                        setShowAnakForm(true);
-                                    }}
-                                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
-                                >
-                                    <span className="flex items-center gap-2.5">
-                                        <SparklesIcon className="w-4 h-4 text-emerald-600" />
-                                        <span>+ Tambah &amp; Cek Kelayakan Adopsi Anak</span>
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setCommandPaletteOpen(false);
-                                        handleExportCSV();
-                                    }}
-                                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-primary transition-colors text-left"
-                                >
-                                    <span className="flex items-center gap-2.5">
-                                        <ArrowDownTrayIcon className="w-4 h-4 text-emerald-600" />
-                                        <span>Unduh Laporan Keuangan LPJ (CSV)</span>
-                                    </span>
-                                </button>
+                                                <span className="min-w-0">
+                                                    <span className="block truncate text-xs font-semibold text-slate-800">
+                                                        {item.label}
+                                                    </span>
+                                                    {item.meta && (
+                                                        <span className="block truncate text-[10px] text-slate-500 mt-0.5">
+                                                            {item.meta}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </span>
+                                            <span className="text-[10px] text-slate-400 shrink-0">
+                                                Buka →
+                                            </span>
+                                        </button>
+                                    ))
+                                )}
                             </div>
                         </div>
                     </div>
