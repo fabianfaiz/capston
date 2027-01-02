@@ -1331,18 +1331,17 @@ export default function AdminDashboard() {
         setEditingAnakId(anak.id);
         setAnakForm({
             nama: anak.nama || '',
+            nik: anak.nik || '',
             jk: anak.jk || 'Laki-laki',
+            tempatLahir: anak.tempatLahir || '',
+            tanggalLahir: anak.tanggalLahir || '',
             usia: anak.usia || 8,
+            ibuKandung: anak.ibuKandung || '',
+            bapakKandung: anak.bapakKandung || '',
             kategori: anak.kategori || 'Yatim Piatu',
-            jenjang: anak.jenjang || 'SD Kelas 2',
-            sekolah: anak.sekolah || '',
-            hafalan: anak.hafalan || 'Juz 30',
-            kesehatan: anak.kesehatan || 'Sehat Baik',
+            jenjang: anak.jenjang || 'SD/MI',
             statusMukim: anak.statusMukim || 'Mukim Asrama',
-            statusWali: anak.statusWali || 'Tanpa Wali / Terlantar',
-            dokumenHukum: anak.dokumenHukum || 'Lengkap (Akta + Berita Acara Dinsos)',
-            kondisiPsikologis: anak.kondisiPsikologis || 'Stabil & Siap Adaptasi',
-            latarBelakang: anak.latarBelakang || ''
+            dokumenHukum: anak.dokumenHukum || 'Sebagian (KK / Akta)'
         });
         setShowAnakForm(true);
     };
@@ -3216,15 +3215,6 @@ export default function AdminDashboard() {
                                                                     Bukti
                                                                 </a>
                                                             )}
-                                                            {!isPaid && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleApproveDonationStatus(item.id)}
-                                                                    className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
-                                                                >
-                                                                    Verifikasi Lunas
-                                                                </button>
-                                                            )}
                                                             <a
                                                                 href={`/success?order_id=${item.id}`}
                                                                 target="_blank"
@@ -3489,18 +3479,18 @@ export default function AdminDashboard() {
                                     >
                                         <h3 className="text-sm font-bold text-slate-900">
                                             {editingAnakId
-                                                ? 'Edit Profil & Parameter Latar Belakang Anak'
-                                                : 'Input Data Anak Asuh'}
+                                                ? 'Edit Data Anak Asuh'
+                                                : 'Tambah Data Anak Asuh'}
                                         </h3>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                                             <div>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Nama Lengkap Anak
+                                                    Nama Anak <span className="text-rose-500">*</span>
                                                 </label>
                                                 <input
                                                     type="text"
                                                     required
-                                                    value={anakForm.nama}
+                                                    value={anakForm.nama || ''}
                                                     onChange={(e) => setAnakForm({ ...anakForm, nama: e.target.value })}
                                                     placeholder="Nama lengkap anak"
                                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
@@ -3508,40 +3498,38 @@ export default function AdminDashboard() {
                                             </div>
                                             <div>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Jenis Kelamin
-                                                </label>
-                                                <select
-                                                    value={anakForm.jk}
-                                                    onChange={(e) => setAnakForm({ ...anakForm, jk: e.target.value })}
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
-                                                >
-                                                    <option value="Laki-laki">Laki-laki (Putra)</option>
-                                                    <option value="Perempuan">Perempuan (Putri)</option>
-                                                </select>
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Usia (Tahun)
+                                                    NIK
                                                 </label>
                                                 <input
-                                                    type="number"
-                                                    min="1"
-                                                    max="22"
-                                                    required
-                                                    value={anakForm.usia}
-                                                    onChange={(e) => setAnakForm({ ...anakForm, usia: e.target.value })}
-                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    maxLength={16}
+                                                    value={anakForm.nik || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, nik: e.target.value.replace(/\D/g, '').slice(0, 16) })}
+                                                    placeholder="16 digit NIK"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
                                                 />
                                             </div>
                                             <div>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Status Kategori
+                                                    Jenis Kelamin <span className="text-rose-500">*</span>
                                                 </label>
                                                 <select
-                                                    value={anakForm.kategori}
-                                                    onChange={(e) =>
-                                                        setAnakForm({ ...anakForm, kategori: e.target.value })
-                                                    }
+                                                    value={anakForm.jk || 'Laki-laki'}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, jk: e.target.value })}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                >
+                                                    <option value="Laki-laki">Laki-laki (L)</option>
+                                                    <option value="Perempuan">Perempuan (P)</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Status Kategori <span className="text-rose-500">*</span>
+                                                </label>
+                                                <select
+                                                    value={anakForm.kategori || 'Yatim Piatu'}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, kategori: e.target.value })}
                                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                                 >
                                                     <option value="Yatim Piatu">Yatim Piatu</option>
@@ -3550,91 +3538,107 @@ export default function AdminDashboard() {
                                                     <option value="Dhuafa">Dhuafa</option>
                                                 </select>
                                             </div>
-
-                                            {/* Parameter Investigasi AI */}
-                                            <div>
-                                                <label className="block text-xs font-semibold text-primary mb-1">
-                                                    Status Wali / Keluarga
-                                                </label>
-                                                <select
-                                                    value={anakForm.statusWali}
-                                                    onChange={(e) =>
-                                                        setAnakForm({ ...anakForm, statusWali: e.target.value })
-                                                    }
-                                                    className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs"
-                                                >
-                                                    <option value="Tanpa Wali / Terlantar">Tanpa Wali / Terlantar</option>
-                                                    <option value="Masih Ada Ibu Kandung (Dhuafa)">Masih Ada Ibu Kandung (Dhuafa)</option>
-                                                    <option value="Masih Ada Wali / Kerabat">Masih Ada Wali / Kerabat</option>
-                                                    <option value="Orang Tua Kandung Dhuafa Lengkap">Orang Tua Kandung Dhuafa Lengkap</option>
-                                                </select>
-                                            </div>
-
-                                            <div>
-                                                <label className="block text-xs font-semibold text-primary mb-1">
-                                                    Dokumen Hukum Adopsi
-                                                </label>
-                                                <select
-                                                    value={anakForm.dokumenHukum}
-                                                    onChange={(e) =>
-                                                        setAnakForm({ ...anakForm, dokumenHukum: e.target.value })
-                                                    }
-                                                    className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs"
-                                                >
-                                                    <option value="Lengkap (Akta + Berita Acara Dinsos)">Lengkap (Akta + Berita Acara Dinsos)</option>
-                                                    <option value="Sebagian (KK / Akta)">Sebagian (KK / Akta Tanpa Pelepasan)</option>
-                                                    <option value="Belum Lengkap / Dalam Penelusuran">Belum Lengkap / Dalam Penelusuran</option>
-                                                </select>
-                                            </div>
-
-                                            <div>
-                                                <label className="block text-xs font-semibold text-primary mb-1">
-                                                    Asesmen Psikologis
-                                                </label>
-                                                <select
-                                                    value={anakForm.kondisiPsikologis}
-                                                    onChange={(e) =>
-                                                        setAnakForm({ ...anakForm, kondisiPsikologis: e.target.value })
-                                                    }
-                                                    className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs"
-                                                >
-                                                    <option value="Stabil & Siap Adaptasi">Stabil & Siap Adaptasi Keluarga Baru</option>
-                                                    <option value="Nyaman Bersama Teman Asrama">Lebih Nyaman Bersama Teman Asrama</option>
-                                                    <option value="Butuh Pendampingan Konseling">Butuh Pendampingan Konseling Trauma</option>
-                                                </select>
-                                            </div>
-
                                             <div>
                                                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                                    Jenjang & Sekolah
+                                                    Tempat Lahir
                                                 </label>
                                                 <input
                                                     type="text"
-                                                    required
-                                                    value={anakForm.jenjang}
-                                                    onChange={(e) =>
-                                                        setAnakForm({ ...anakForm, jenjang: e.target.value })
-                                                    }
-                                                    placeholder="Misal: SD Kelas 1 / TK"
+                                                    value={anakForm.tempatLahir || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, tempatLahir: e.target.value })}
+                                                    placeholder="Misal: Jombang"
                                                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
                                                 />
                                             </div>
-                                        </div>
-
-                                        <div>
-                                            <label className="block text-xs font-semibold text-primary mb-1">
-                                                Kronologi & Latar Belakang Keluarga Anak
-                                            </label>
-                                            <textarea
-                                                rows="2"
-                                                required
-                                                value={anakForm.latarBelakang}
-                                                onChange={(e) =>
-                                                    setAnakForm({ ...anakForm, latarBelakang: e.target.value })
-                                                }
-                                                placeholder="Tuliskan riwayat asal-usul anak, kondisi orang tua/wali, dan alasan masuk panti..."
-                                                className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs"
-                                            />
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Tanggal Lahir
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={anakForm.tanggalLahir || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, tanggalLahir: e.target.value })}
+                                                    placeholder="DD/MM/YYYY"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Umur (Tahun) <span className="text-rose-500">*</span>
+                                                </label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    max="25"
+                                                    required
+                                                    value={anakForm.usia}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, usia: e.target.value })}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Pendidikan
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={anakForm.jenjang || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, jenjang: e.target.value })}
+                                                    placeholder="Misal: SD/MI, SMP/MTs"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Nama Ibu Kandung
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={anakForm.ibuKandung || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, ibuKandung: e.target.value })}
+                                                    placeholder="Nama ibu atau -"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Nama Bapak Kandung
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={anakForm.bapakKandung || ''}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, bapakKandung: e.target.value })}
+                                                    placeholder="Nama bapak atau -"
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Tempat Tinggal
+                                                </label>
+                                                <select
+                                                    value={anakForm.statusMukim || 'Mukim Asrama'}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, statusMukim: e.target.value })}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                >
+                                                    <option value="Mukim Asrama">Mukim Asrama</option>
+                                                    <option value="Keluarga">Keluarga</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                                    Status Dokumen
+                                                </label>
+                                                <select
+                                                    value={anakForm.dokumenHukum || 'Sebagian (KK / Akta)'}
+                                                    onChange={(e) => setAnakForm({ ...anakForm, dokumenHukum: e.target.value })}
+                                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs"
+                                                >
+                                                    <option value="Lengkap (Akta + Berita Acara Dinsos)">Lengkap (Akta + Berita Acara Dinsos)</option>
+                                                    <option value="Sebagian (KK / Akta)">Sebagian (KK / Akta)</option>
+                                                    <option value="Belum Lengkap (Tanpa Akta)">Belum Lengkap (Tanpa Akta)</option>
+                                                </select>
+                                            </div>
                                         </div>
 
                                         <div className="flex justify-end gap-2">
