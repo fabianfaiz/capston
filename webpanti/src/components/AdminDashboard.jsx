@@ -1281,7 +1281,14 @@ export default function AdminDashboard() {
         const beforeAnak = editingAnakId ? anakList.find((a) => a.id === editingAnakId) || null : null;
         if (editingAnakId) {
             savedChild = { ...anakForm, id: editingAnakId, usia: Number(anakForm.usia) };
-            setAnakList((prev) => prev.map((a) => (a.id === editingAnakId ? savedChild : a)));
+            setAnakList((prev) => {
+                const next = prev.map((a) => (a.id === editingAnakId ? savedChild : a));
+                try {
+                    localStorage.setItem('assholihin_admin_anak_v3', JSON.stringify(next));
+                    window.dispatchEvent(new Event('assholihin-data-updated'));
+                } catch {}
+                return next;
+            });
             showToast('Data anak berhasil diperbarui.');
             logHistory({
                 entity: 'anak',
@@ -1298,7 +1305,14 @@ export default function AdminDashboard() {
                 id: Date.now(),
                 usia: Number(anakForm.usia)
             };
-            setAnakList((prev) => [savedChild, ...prev]);
+            setAnakList((prev) => {
+                const next = [savedChild, ...prev];
+                try {
+                    localStorage.setItem('assholihin_admin_anak_v3', JSON.stringify(next));
+                    window.dispatchEvent(new Event('assholihin-data-updated'));
+                } catch {}
+                return next;
+            });
             showToast('Data anak baru berhasil ditambahkan.');
             logHistory({
                 entity: 'anak',
@@ -2122,14 +2136,6 @@ export default function AdminDashboard() {
                     shortcut: '3',
                     icon: ArrowsRightLeftIcon,
                     total: kasList.length,
-                    badge: 0
-                },
-                {
-                    id: 'payments',
-                    label: 'Rekening',
-                    shortcut: '8',
-                    icon: KeyIcon,
-                    total: getActiveBankAccounts(paymentSettings).length + 1,
                     badge: 0
                 }
             ]

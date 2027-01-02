@@ -567,13 +567,6 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
             desc: 'VA / E-Wallet / QRIS via Midtrans',
             icon: BuildingLibraryIcon,
             disabled: false
-        },
-        {
-            id: 'bank',
-            title: 'Transfer Bank',
-            desc: activeBanks.length ? 'Transfer ke rekening yayasan' : 'Belum ada rekening aktif',
-            icon: BuildingLibraryIcon,
-            disabled: activeBanks.length === 0
         }
     ];
 
@@ -633,7 +626,7 @@ export default function DonationModal({ isOpen, setIsOpen, initialData }) {
                                             <label className="block text-xs font-semibold text-slate-600 mb-2">
                                                 Metode Pembayaran
                                             </label>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <div className="grid grid-cols-1 gap-2">
                                                 {methodCards.map((m) => {
                                                     const Icon = m.icon;
                                                     const active = paymentMethod === m.id;
