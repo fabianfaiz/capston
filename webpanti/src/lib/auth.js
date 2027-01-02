@@ -162,6 +162,8 @@ export function registerDonor({ fullName, email, whatsapp, password, confirmPass
     try {
         localStorage.setItem(STORAGE_KEYS.donorUsers, JSON.stringify([...users, newUser]));
         localStorage.setItem(STORAGE_KEYS.donorSession, JSON.stringify(newUser));
+        window.dispatchEvent(new Event('assholihin-data-updated'));
+        window.dispatchEvent(new Event('assholihin-auth-change'));
     } catch {
         // ignore
     }
