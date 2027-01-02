@@ -466,6 +466,7 @@ export default function DonorPortal() {
         const users = getRegisteredUsers().map((u) => (u.id === updatedUser.id ? updatedUser : u));
         localStorage.setItem('assholihin_registered_users', JSON.stringify(users));
         window.dispatchEvent(new Event('assholihin-auth-change'));
+        window.dispatchEvent(new Event('assholihin-data-updated'));
         if (msg) {
             setSavedMessage(msg);
             setTimeout(() => setSavedMessage(''), 3500);
@@ -540,6 +541,8 @@ export default function DonorPortal() {
         const updatedUsers = [...users, newUser];
         localStorage.setItem('assholihin_registered_users', JSON.stringify(updatedUsers));
         localStorage.setItem('assholihin_auth_session', JSON.stringify(newUser));
+        window.dispatchEvent(new Event('assholihin-data-updated'));
+        window.dispatchEvent(new Event('assholihin-auth-change'));
         setAuthUser(newUser);
         window.dispatchEvent(new Event('assholihin-auth-change'));
     };
